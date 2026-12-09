@@ -146,6 +146,9 @@ in `wp-config.php`; leave that to pilot sites. The release lookup is cached for 
 | Only the **Status** screen rendered twice, no warnings | Plugin bug before 1.0.2 (two callbacks on one page hook) | Update |
 | *The link you followed has expired* after a bulk action on the Pages screen | Plugin bug before 1.2.0 (two security tokens under one field name) | Update. Until then use the *Disable here* link under the single page |
 | A page you disabled is delivered again | Plugin bug before 1.2.0: the next full sync fetched it again | Update, then disable it once more |
+| *Refresh now* says the refresh failed, or the activity log shows `AIVIS_DB_WRITE` "upsert failed" | Plugin bug before 1.2.0: a single-page refresh could not store a new document | Update. The scheduled sync was never affected |
+| A page that was deleted on the website stays in the list, under *Needs attention* or *Not injected* | Aivis-OS still lists the address; before 1.2.0 the plugin did not say that the page is gone | Update. The page then appears under *No longer on this site*; remove the address in Aivis-OS |
+| A page that still exists shows *Not injected — not generated yet* | Aivis-OS has no document for it. It is not under *No longer on this site*, because it is there | Generate it in Aivis-OS; nothing to do in WordPress |
 | Nothing injected, Languages says *no chain* | Chain language in Aivis-OS differs from the site language, so nothing was assigned | Assign the chain under Languages & chains |
 | Many pages *no json* in Aivis-OS and missing on the site | Aivis-OS has not generated JSON-LD for them | Rerun the JSON-LD step in Aivis-OS; nothing to do in WordPress |
 | Page shows two JSON-LD blocks | The SEO plugin still emits its own | Step 6 |

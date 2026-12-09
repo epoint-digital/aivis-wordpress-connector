@@ -40,6 +40,16 @@ final class StatusPage {
 		$by_chain = $this->plugin->repository()->counts_by_chain();
 		$mismatch = (array) ( $state['language_mismatch'] ?? [] );
 		$unassigned_chains = array_values( array_filter( array_keys( $chains ), static fn( string $id ): bool => ! isset( $map[ $id ] ) ) );
+		// §11b (G-09): a page that no longer exists here needs nobody on this site,
+		// so "Needs attention" counts without it; it has a box of its own.
+		$gone      = $o->gone_pages();
+		$attention = [ 'suspended' => (int) $counts['suspended'], 'hold' => (int) $counts['hold'] ];
+		if ( $gone ) {
+			foreach ( [ 'suspended' => 'suspended', 'hold' => 'holding' ] as $k => $view ) {
+				$w               = PagesQuery::excluding( PagesQuery::where( [ 'state' => $view, 'language' => '', 'chain' => '', 'search' => '' ] ), array_keys( $gone ) );
+				$attention[ $k ] = $this->plugin->repository()->count_where( $w['sql'], $w['args'] );
+			}
+		}
 		?>
 		<div class="wrap aivis-os">
 			<h1>Aivis-OS</h1>
@@ -159,6 +169,12 @@ final class StatusPage {
 			</div>
 			<?php endif; ?>
 
+			<?php if ( $gone ) : ?>
+			<div class="postbox"><h2 class="hndle"><?php esc_html_e( 'No longer on this site', 'aivis-os' ); ?> <span class="aivis-chip aivis-chip--warn"><?php echo (int) count( $gone ); ?></span></h2>
+				<div class="inside"><p class="description"><?php esc_html_e( 'Aivis-OS lists these addresses, but they no longer lead to a published page on this site: the page was deleted, is not published, or the site answers "not found". Nothing is delivered for them. Nothing is changed here because of it: the plugin reports the fact to Aivis-OS in the status document. Remove the address in Aivis-OS.', 'aivis-os' ); ?> <a href="<?php echo esc_url( admin_url( 'admin.php?page=' . Menu::SLUG_PAGES . '&state=gone' ) ); ?>"><?php esc_html_e( 'List them', 'aivis-os' ); ?></a><?php if ( ! empty( $state['gone_checked_at'] ) ) : ?> · <?php echo esc_html( sprintf( /* translators: %s: time span */ __( 'checked %s ago', 'aivis-os' ), human_time_diff( (int) $state['gone_checked_at'] ) ) ); ?><?php endif; ?></p></div>
+			</div>
+			<?php endif; ?>
+
 			<?php if ( $chains ) : ?>
 			<div class="postbox"><h2 class="hndle"><?php esc_html_e( 'Pipelines', 'aivis-os' ); ?></h2>
 				<table class="widefat striped"><thead><tr><th><?php esc_html_e( 'Chain', 'aivis-os' ); ?></th><th><?php esc_html_e( 'Language', 'aivis-os' ); ?></th><th><?php esc_html_e( 'Pipeline state', 'aivis-os' ); ?></th><th><?php esc_html_e( 'Knowledge graph', 'aivis-os' ); ?></th><th><?php esc_html_e( 'URLs', 'aivis-os' ); ?></th></tr></thead><tbody>
@@ -191,8 +207,8 @@ final class StatusPage {
 				<?php
 				$pages_url = static fn( string $state ): string => admin_url( 'admin.php?page=' . Menu::SLUG_PAGES . '&state=' . $state );
 				$items     = [
-					[ (int) $counts['suspended'], __( 'pages suspended — withdrawn in Aivis-OS, awaiting confirmation', 'aivis-os' ), $pages_url( 'suspended' ), 'bad' ],
-					[ (int) $counts['hold'], __( 'pages holding last good — Aivis-OS has not generated them yet, or was unreachable', 'aivis-os' ), $pages_url( 'holding' ), 'info' ],
+					[ $attention['suspended'], __( 'pages suspended — withdrawn in Aivis-OS, awaiting confirmation', 'aivis-os' ), $pages_url( 'suspended' ), 'bad' ],
+					[ $attention['hold'], __( 'pages holding last good — Aivis-OS has not generated them yet, or was unreachable', 'aivis-os' ), $pages_url( 'holding' ), 'info' ],
 					[ count( (array) ( $state['moved'] ?? [] ) ), __( 'pages moved since Aivis-OS crawled them — Aivis-OS needs to re-crawl', 'aivis-os' ), $pages_url( 'moved' ), 'warn' ],
 					[ $o->conflicts_unacknowledged() ? count( $conflict_by_url ) : 0, __( 'pages carry other JSON-LD — switch it off in that plugin', 'aivis-os' ), $pages_url( 'conflict' ), 'bad' ],
 					[ count( $summary['missing'] ), __( 'languages without a chain — assign under Settings', 'aivis-os' ), admin_url( 'admin.php?page=' . Menu::SLUG_SETTINGS . '#aivis-languages' ), 'bad' ],
@@ -273,6 +289,25 @@ final class StatusPage {
 			PurgeResult::FAILED    => '<span class="aivis-chip aivis-chip--bad">' . esc_html__( 'Purge failed', 'aivis-os' ) . '</span>',
 			default                => '<span class="aivis-chip">' . esc_html__( 'No purge yet', 'aivis-os' ) . '</span>',
 		};
+	}
+
+	/**
+	 * §11b — why a page counts as no longer on this site, and since when.
+	 *
+	 * @param array<string,mixed> $gone An entry of the gone list.
+	 */
+	public static function explain_gone( array $gone ): string {
+		$why = match ( (string) ( $gone['reason'] ?? '' ) ) {
+			'deleted'     => __( 'the page was deleted', 'aivis-os' ),
+			'unpublished' => __( 'the page is not published', 'aivis-os' ),
+			default       => __( 'the site answers "not found" for this address', 'aivis-os' ),
+		};
+		return sprintf(
+			/* translators: 1: reason, 2: time span */
+			__( 'No longer on this site: %1$s (noticed %2$s ago). Nothing is delivered for it; remove the address in Aivis-OS.', 'aivis-os' ),
+			$why,
+			human_time_diff( (int) ( $gone['since'] ?? time() ) )
+		);
 	}
 
 	public static function explain_code( string $code, string $st ): string {

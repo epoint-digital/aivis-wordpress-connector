@@ -96,6 +96,7 @@ multi-chain winner rule and trailing-slash matching (§03).
 | 14 | **Pipeline choice** (§06a; spec 1.2.0, 2026-11-21, #81) | Contract 1.11.0 serves the Universal Pipeline's document on routes of its own |
 | 15 | ***Disable here* is a lasting decision, and bulk actions work** (§06 R-04, §11; spec 1.3.0, 2026-12-09, #82) | A disabled page was delivered again by the next full walk, and every bulk action on the Pages screen failed on a doubled security token |
 | 16 | **Pages that no longer exist on the site are reported** (§11b; spec 1.3.0, 2026-12-09, #83) | Aivis-OS goes on listing a page that was deleted on the website. Only the site knows; until now it said nothing and showed such rows as needing attention |
+| 17 | **The run id of a single-page refresh fits its column** (§06; spec 1.3.0, 2026-12-09, #84) | It was `manual-` plus a UUID, 43 characters for a `char(36)` column. The database layer refuses such a write, so *Refresh now* and the on-demand lookup could not store a new document |
 
 ---
 
@@ -372,7 +373,10 @@ hitting `wp-cron.php`, or WP-CLI.
    `captureStatus`; a ready row is fetched by id, an unready one applies R-02a for that row, and no
    row in any of those chains is R-01. `/jsonld?url=` (§07 outbound form) is not used.
 6. **Store.** Validate through §08, then atomically upsert. Purge caches only after a successful
-   commit and only when `content_hash` or `active` changed.
+   commit and only when `content_hash` or `active` changed. Every run, the single-page refresh
+   included, names itself with a plain UUID: the id is written to `last_seen_sync_id`, `char(36)`,
+   and `$wpdb` refuses a write whose value does not fit its column instead of shortening it. Before
+   1.2.0 the single-page refresh used a longer id and could not store anything (#84).
 
 ### Retraction
 
@@ -847,8 +851,8 @@ longer leads to a published page on this site. There are three reasons, and each
 | **G-01** | **Reported, never acted on.** No row is retired, deleted, deactivated or left out of the sync because its page is gone. §06 decides what is stored and served, as before. Nothing is lost by that: a "not found" page never carries a block (§09) |
 | **G-02** | **Every listed page is checked**, whatever its state: served, holding, suspended, not injected, disabled here. A row retired because Aivis-OS no longer lists the page is not checked. Without a bound business nothing is checked and the list is empty. One check covers at most 2,000 rows, by row id |
 | **G-03** | **The site's data first; it costs no request.** A row whose recorded object exists and is public is *present*. Otherwise the address is resolved again: when it leads to a public object now, the page is present (the address was given to another page). Otherwise the page is gone, `deleted` or `unpublished` after what happened to the recorded object. A row without a recorded object whose address resolves to nothing cannot be settled this way (G-04) |
-| **G-04** | **The site's own answer for the rest.** At most 20 such addresses per check are asked over loopback, in rotation by row id so that each is reached in turn, and for at most 20 seconds in all. The request is a HEAD that follows at most two redirects. A 404 or 410 is asked again with GET, and only when both answers are 404 or 410 is the page gone, `not_found`. A 2xx answer means present. Anything else (no connection, a timeout, 3xx, 401, 403, 5xx) is not evidence. An address that was not asked, or whose answer is not evidence, keeps the verdict it had |
-| **G-05** | **Control request.** Answers count only in a check in which a page the site knows to be published answered 200 to the same kind of request: the first row G-03 found present, or the home page when there is none. A site with broken rewrite rules answers "not found" for every page, and that must not be reported as a site without pages. When the control fails nothing is asked and earlier `not_found` verdicts stay |
+| **G-04** | **The site's own answer for the rest.** At most 20 such addresses per check are asked over loopback, in rotation by row id so that each is reached in turn, and for at most 20 seconds in all. The request is a HEAD that follows at most two redirects. A 404 or 410 is asked again with GET, and only when both answers are 404 or 410 is the page gone, `not_found`. A 2xx answer means present. Anything else (no connection, a timeout, 3xx, 401, 403, 5xx) is not evidence. **The site asks only itself:** an address on another host than the site's own (a leading `www.` aside) is never requested, neither as a question nor as the control. A staging copy bound to the live business must not question the live site, and must not report its pages. An address that was not asked, or whose answer is not evidence, keeps the verdict it had |
+| **G-05** | **Control request.** Answers count only in a check in which a page the site knows to be published answered 200 to the same kind of request: the first row G-03 found present, or the home page when there is none. A site with broken rewrite rules answers "not found" for every page, and that must not be reported as a site without pages. When the control fails nothing is asked and earlier `not_found` verdicts stay. What the control was and what it answered is kept, and the command line shows it |
 | **G-06** | **When.** Once a day with the other daily checks, before the moved check; after *Sync now* in the admin, with five addresses instead of 20; and on demand from the command line. Never on a public request (WP-I2) |
 | **G-07** | **First seen, and forgotten at once.** An entry keeps the time the check first found the page gone. A page that is found again leaves the list in the same check. New entries are recorded once per check as `AIVIS_URL_GONE`, with their number and the first address; a page that stays gone is not recorded again |
 | **G-08** | **Gone is not moved.** A row whose recorded object is deleted or not public is never reported as moved (§11) |
@@ -869,8 +873,11 @@ Aivis-OS still lists the page.
 
 **Limits, stated honestly.** A page is noticed within a day, not at once. A site whose loopback is
 blocked gets object evidence only: an address that never resolved to an object stays unsettled
-there. A page cache that still answers 200 for a deleted page delays `not_found` until the cache
-lets go. Beyond 2,000 listed pages the rows with the highest ids are not checked.
+there. So does an address on another host: a site that serves its languages on separate domains
+asks only the domain of its home address. A page cache that still answers 200 for a deleted page
+delays `not_found` until the cache lets go. An address the site redirects to another page answers
+2xx in the end and is not gone. Beyond 2,000 listed pages the rows with the highest ids are not
+checked.
 
 **WordPress binding.**
 
@@ -880,7 +887,8 @@ lets go. Beyond 2,000 listed pages the rows with the highest ids are not checked
 | Exists and is public | A post for which `is_post_publicly_viewable()` is true (trash, draft, pending, private and scheduled are not public); a term that exists; a post type that still has an archive |
 | Resolving the address again | `ObjectResolver::for_url()`: `url_to_postid()`, then post-type archives, then terms |
 | Loopback | `wp_safe_remote_head()` and `wp_safe_remote_get()` with the settings of the live verification (§11) and a timeout of 5 s |
-| Where the list lives | `aivis_os_sync_state`: `gone` (by `url_key`: `url`, `reason`, `since`, and `http` for `not_found`), `gone_checked_at`, `gone_checked`, `gone_http` (`ok`, `unavailable` or `not_needed`), `gone_probe_after` (the rotation) |
+| The site's own host | The host of `home_url()`, compared without a leading `www.`, as `url_to_postid()` compares (`Verifier::on_this_site()`) |
+| Where the list lives | `aivis_os_sync_state`: `gone` (by `url_key`: `url`, `reason`, `since`, and `http` for `not_found`), `gone_checked_at`, `gone_checked`, `gone_http` (`ok`, `unavailable` or `not_needed`), `gone_control` (`url` and `answer` of the control request), `gone_probe_after` (the rotation) |
 | Code | `Sync\Verifier::check_presence()`, `ObjectResolver::presence()`, `Repository::rows_for_presence()` |
 | Command line | `wp aivis gone [--check] [--format=…]`, `wp aivis pages --state=gone`, a `gone_pages` line in `wp aivis status` |
 
@@ -905,6 +913,7 @@ lets go. Beyond 2,000 listed pages the rows with the highest ids are not checked
 | TG-15 | The Pages query: the gone view selects the listed keys; *Needs attention* excludes them; with an empty list neither clause appears | G-09 |
 | TG-16 | The status document: `delivery.gone` longest gone first and cut at 200, `goneCount`, `goneCheckedAt`; per page `goneReason` and `goneSince` | G-10 |
 | TG-17 | Storing a document for an address that resolves to nothing keeps the recorded object; one that resolves to another object records that one | G-11 |
+| TG-18 | An address on another host is never requested, as a question or as the control; its recorded object still speaks for it, and a verdict it had stays | G-04, G-03 |
 
 ---
 
@@ -1015,7 +1024,8 @@ Demonstrated on staging against the designated Aivis-OS environment.
 | **AC-34** | **A page disabled here stays disabled until *Restore*: no sync in either pipeline, no refresh and no on-demand lookup delivers it again, and the clean-up keeps its row (R-04)** |
 | **AC-35** | **A bulk action on the Pages screen, submitted as a browser submits the form, is carried out and returns to the view it came from** |
 | **AC-36** | **A page deleted or unpublished on the site is listed as *No longer on this site* after one check, with its reason and first-seen time, on Pages, on Status and in the status document; no row is changed by it, it is not under *Needs attention*, and it is not reported as moved (§11b)** |
-| **AC-37** | **An address the site cannot attribute to an object is reported as gone only when the site itself answers 404 or 410 for it twice, in a check in which a known page answered 200; a site that answers "not found" for everything reports nothing (G-04, G-05)** |
+| **AC-37** | **An address the site cannot attribute to an object is reported as gone only when the site itself answers 404 or 410 for it twice, in a check in which a known page answered 200; a site that answers "not found" for everything reports nothing, and no request goes to another host (G-04, G-05)** |
+| **AC-38** | **A single-page refresh stores a new document on a real database: every value the connector writes fits its column (#84)** |
 
 AC-17 is rewritten from rev 1, where it required immediate deactivation on any fetch-404 — which the
 API cannot support. AC-18 and AC-19 are new, and both guard failure modes that would otherwise be
@@ -1037,7 +1047,11 @@ silent.
   API that had meanwhile shipped.
 - **Named test cases per feature:** `tests/php/PipelineTest.php` (TC-01 to TC-17, §06a),
   `tests/php/DisableHereTest.php` (R-04 and the Pages form), `tests/php/GonePagesTest.php` (TG-01 to
-  TG-17, §11b).
+  TG-18, §11b).
+- **The test database refuses what a real one refuses.** The `$wpdb` stand-in reads the column
+  lengths from `src/Storage/Schema.php` and fails a write whose string does not fit its `char` or
+  `varchar` column, as `$wpdb` does. A stand-in that accepts everything hid #84 from three tests
+  that exercised the failing path.
 - **Every invariant in §02 and every criterion in §15 maps to a named test.** Mapping table in
   `tests/INVARIANTS.md`.
 

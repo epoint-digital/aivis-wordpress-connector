@@ -12,6 +12,7 @@ namespace AivisOS\Admin;
 use AivisOS\Domain\ErrorCode;
 use AivisOS\Plugin;
 use AivisOS\Sync\Scheduler;
+use AivisOS\Sync\Verifier;
 
 final class Menu {
 
@@ -194,6 +195,9 @@ final class Menu {
 				// walk, which is also the only walk that brings a retired page back.
 				$this->plugin->options()->patch_sync_state( [ 'force_full' => true ] );
 				$this->plugin->synchronizer()->run();
+				// §11b (G-06): someone asking for a sync wants current facts, also about
+				// pages that are no longer on this site. A small budget: this is a page load.
+				$this->plugin->verifier()->check_presence( Verifier::PRESENCE_PROBES_MANUAL );
 				$msg = 'synced';
 				break;
 			case 'refresh_url':
@@ -205,13 +209,7 @@ final class Menu {
 				break;
 			case 'disable_url':
 			case 'restore_url':
-				$key = sanitize_text_field( (string) ( $_REQUEST['url_key'] ?? '' ) );
-				if ( 'disable_url' === $do ) {
-					$this->plugin->repository()->retire( $key, ErrorCode::ADMIN_DISABLED );
-				} else {
-					$this->plugin->repository()->restore( $key );
-				}
-				$msg = 'updated';
+				$msg = $this->toggle_page( $do, sanitize_text_field( (string) ( $_REQUEST['url_key'] ?? '' ) ) );
 				break;
 			case 'disconnect':
 				$this->plugin->options()->set_token( '' );
@@ -244,6 +242,28 @@ final class Menu {
 		}
 		wp_safe_redirect( add_query_arg( 'aivis_msg', $msg, $back ) );
 		exit;
+	}
+
+	/**
+	 * "Disable here" and "Restore" for one page (R-04). Both purge the page,
+	 * as the bulk actions do: before 1.2.0 the row link changed the row and
+	 * left the cached page as it was.
+	 *
+	 * @return string message key
+	 */
+	public function toggle_page( string $do, string $url_key ): string {
+		$key = PagesQuery::bulk_keys( [ $url_key ] )[0] ?? '';
+		if ( '' === $key ) {
+			return 'nothing_selected';
+		}
+		$repo = $this->plugin->repository();
+		if ( 'disable_url' === $do ) {
+			$repo->retire( $key, ErrorCode::ADMIN_DISABLED );
+		} else {
+			$repo->restore( $key );
+		}
+		$this->plugin->synchronizer()->purge( $repo->urls_for_keys( [ $key ] ) );
+		return 'updated';
 	}
 
 	/** A nonce-signed link for a single action (used where a form cannot nest). */

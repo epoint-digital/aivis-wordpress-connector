@@ -17,7 +17,7 @@ namespace AivisOS\Admin;
 
 final class PagesQuery {
 
-	public const STATES           = [ 'attention', 'active', 'stale', 'holding', 'suspended', 'retired', 'inactive', 'moved', 'conflict' ];
+	public const STATES           = [ 'attention', 'active', 'stale', 'holding', 'suspended', 'retired', 'inactive', 'moved', 'gone', 'conflict' ];
 	public const ORDERBY          = [ 'source_url', 'source_generated_at', 'published_at', 'last_synced_at', 'verified_at', 'language_code', 'chain_id' ];
 	public const PER_PAGE_DEFAULT = 50;
 	public const PER_PAGE_MAX     = 200;
@@ -52,9 +52,10 @@ final class PagesQuery {
 	 * @param array{state:string,language:string,chain:string,search:string} $f
 	 * @param list<string> $moved_keys     url_keys of moved pages (from sync state).
 	 * @param list<string> $conflict_urls  source URLs carrying foreign JSON-LD (from the conflict store).
+	 * @param list<string> $gone_keys      url_keys of pages that no longer exist on this site (§11b).
 	 * @return array{sql:string, args:list<string>}
 	 */
-	public static function where( array $f, array $moved_keys = [], array $conflict_urls = [] ): array {
+	public static function where( array $f, array $moved_keys = [], array $conflict_urls = [], array $gone_keys = [] ): array {
 		$parts = [];
 		$args  = [];
 		$in    = static function ( array $values ) use ( &$args ): string {
@@ -89,6 +90,9 @@ final class PagesQuery {
 			case 'moved':
 				$parts[] = 'url_key IN ' . $in( $moved_keys );
 				break;
+			case 'gone':
+				$parts[] = 'url_key IN ' . $in( $gone_keys );
+				break;
 			case 'conflict':
 				$parts[] = 'source_url IN ' . $in( $conflict_urls );
 				break;
@@ -105,6 +109,10 @@ final class PagesQuery {
 					$or[] = 'source_url IN ' . $in( $conflict_urls );
 				}
 				$parts[] = '(' . implode( ' OR ', $or ) . ')';
+				if ( $gone_keys ) {
+					// §11b (G-09): no state of a page that does not exist needs anyone on this site.
+					$parts[] = 'url_key NOT IN ' . $in( $gone_keys );
+				}
 				break;
 		}
 		if ( '' !== ( $f['language'] ?? '' ) ) {
@@ -120,6 +128,24 @@ final class PagesQuery {
 			$args[]  = '%' . self::like( (string) $f['search'] ) . '%';
 		}
 		return [ 'sql' => $parts ? implode( ' AND ', $parts ) : '1=1', 'args' => $args ];
+	}
+
+	/**
+	 * Narrow a WHERE clause to rows that are not among $keys. Used where a
+	 * count must leave out pages that no longer exist on this site (§11b).
+	 *
+	 * @param array{sql:string, args:list<string>} $where
+	 * @param list<string>                         $keys
+	 * @return array{sql:string, args:list<string>}
+	 */
+	public static function excluding( array $where, array $keys ): array {
+		if ( ! $keys ) {
+			return $where;
+		}
+		return [
+			'sql'  => $where['sql'] . ' AND url_key NOT IN (' . implode( ',', array_fill( 0, count( $keys ), '%s' ) ) . ')',
+			'args' => array_merge( $where['args'], array_map( 'strval', array_values( $keys ) ) ),
+		];
 	}
 
 	/** Escape LIKE wildcards in user input (what $wpdb->esc_like does). */
@@ -153,6 +179,7 @@ final class PagesQuery {
 			'retired'   => 'Retired',
 			'inactive'  => 'Not injected',
 			'moved'     => 'Moved',
+			'gone'      => 'No longer on this site',
 			'conflict'  => 'Other JSON-LD on page',
 			default     => 'All',
 		};

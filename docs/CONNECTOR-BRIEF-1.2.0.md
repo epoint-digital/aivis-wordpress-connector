@@ -7,8 +7,9 @@ the other connector should take over so that both behave the same.
 The source of truth is [SPECIFICATION.md](SPECIFICATION.md) (1.3.0). This brief repeats the rules
 in portable words and adds what a port needs: the mapping, the exact field names and the test
 cases. Issues: [#82](https://github.com/epoint-digital/aivis-wordpress-connector/issues/82)
-(the bug) and [#83](https://github.com/epoint-digital/aivis-wordpress-connector/issues/83) (the
-new check).
+(the bug), [#83](https://github.com/epoint-digital/aivis-wordpress-connector/issues/83) (the
+new check) and [#84](https://github.com/epoint-digital/aivis-wordpress-connector/issues/84) (a
+second bug, found while testing the check on a real database).
 
 ## 1 · The changes at a glance
 
@@ -21,6 +22,7 @@ new check).
 | 5 | A page that is gone is not reported as moved | Check | §11b, G-08 |
 | 6 | A row keeps the last object its address resolved to | **Yes** | §11b, G-11 |
 | 7 | New fields in the status document | **Yes, with the same names** | §11a, G-10 |
+| 8 | A single-page refresh could not store a document: its run id was longer than the column it is written to | Check. WordPress only as a bug, general as a lesson: run the refresh path once against a real database, and make the test database refuse what the real one refuses | §06 step 6, §16 |
 
 Nothing changes in the Public API. The connector sends no new request to Aivis-OS. The status
 document's `schema` stays 1.
@@ -83,8 +85,8 @@ the address is Aivis-OS's decision.
 | G-01 | Reported, never acted on |
 | G-02 | Every row of the bound business that Aivis-OS still lists is checked, including rows disabled here; at most 2,000 per check |
 | G-03 | Object evidence first. Recorded object exists and is public: present. Otherwise resolve the address again: a public object now means present. Otherwise gone, `deleted` or `unpublished` |
-| G-04 | For addresses with no recorded object that resolve to nothing: ask the site over loopback, at most 20 per check in rotation, 20 seconds in all. HEAD with at most two redirects; a 404 or 410 is confirmed with GET; both must agree. 2xx means present. Anything else is not evidence and the earlier verdict stays |
-| G-05 | Answers count only when a page known to be published answered 200 in the same check (else the home page). When that control fails, nothing is asked and earlier verdicts stay |
+| G-04 | For addresses with no recorded object that resolve to nothing: ask the site over loopback, at most 20 per check in rotation, 20 seconds in all. HEAD with at most two redirects; a 404 or 410 is confirmed with GET; both must agree. 2xx means present. Anything else is not evidence and the earlier verdict stays. The site asks only itself: an address on another host is never requested |
+| G-05 | Answers count only when a page known to be published answered 200 in the same check (else the home page). When that control fails, nothing is asked and earlier verdicts stay; what the control answered is kept for whoever has to find out why |
 | G-06 | Daily, before the moved check; after a manual sync with five addresses; on demand from the command line. Never on a public request |
 | G-07 | The first-seen time is kept; a page that is back leaves the list in the same check; `AIVIS_URL_GONE` is recorded once for new entries |
 | G-08 | Gone is not moved |
@@ -107,7 +109,14 @@ the module's specification at `aff34a7`; the module's maintainer decides.
 
 **What a port must not do:** stop fetching, retire or delete a row because its page is gone;
 report a whole site as gone when the control request fails; count a 3xx, a 5xx or a timeout as
-"gone".
+"gone"; send a request to a host that is not the site's own because Aivis-OS lists an address
+there.
+
+**Seen on a real site while testing.** An address with a language prefix the site does not have
+(`/en/` on a one-language site) is `not_found`, correctly. An address WordPress redirects to a
+similarly named page ends in 200 and is not gone. The home page usually has no recorded object and
+is asked on every check; it answers 200. Two processes running the check at the same moment (the
+scheduled job and a command) can overwrite each other's list; the next check repairs it.
 
 ## 4 · Status document: the new fields
 
@@ -155,7 +164,7 @@ and the two gone fields.
 
 ## 6 · Test cases to mirror
 
-The specification lists them with their rules: TG-01 to TG-17 in §11b. The ones a port is most
+The specification lists them with their rules: TG-01 to TG-18 in §11b. The ones a port is most
 likely to get wrong:
 
 - TG-03: the recorded page was deleted and another published page has its address. Present.
@@ -164,6 +173,7 @@ likely to get wrong:
 - TG-08: a 500 or no connection. The verdict the address had stays.
 - TG-13: no bound business. Nothing is checked and the list is emptied.
 - TG-14: a page that is gone is not reported as moved.
+- TG-18: an address on another host is never requested, and keeps the verdict it had.
 
 ## 7 · On the Aivis-OS side
 

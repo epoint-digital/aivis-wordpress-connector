@@ -35,6 +35,8 @@ final class ErrorCode {
 	public const ENVIRONMENT_SWITCHED = 'AIVIS_ENVIRONMENT_SWITCHED';
 	/** §11: a page's address changed since Aivis-OS crawled it; reported, never acted on. */
 	public const URL_MOVED           = 'AIVIS_URL_MOVED';
+	/** §11b: an address Aivis-OS lists no longer leads to a published page here; reported, never acted on. */
+	public const URL_GONE            = 'AIVIS_URL_GONE';
 	/** An administrator chose "Disable here" for this page. Only "Restore" undoes it (§11). */
 	public const ADMIN_DISABLED       = 'AIVIS_ADMIN_DISABLED';
 	/** §06a — the admin chose another pipeline; the next sync walks everything. */

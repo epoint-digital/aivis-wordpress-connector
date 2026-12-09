@@ -171,6 +171,23 @@ final class DisableHereTest extends TestCase {
 		self::assertSame( 'AIVIS_ADMIN_DISABLED', ErrorCode::ADMIN_DISABLED );
 	}
 
+	public function test_disabling_or_restoring_one_page_purges_it_as_the_bulk_action_does(): void {
+		$menu = new Menu( Plugin::instance() );
+		$key  = UrlKey::of( self::A );
+		foreach ( [ 'disable_url' => 'AIVIS_ADMIN_DISABLED', 'restore_url' => null ] as $do => $reason ) {
+			$GLOBALS['wpdb']->rows   = [ [ 'source_url' => self::A ] ];
+			$GLOBALS['wpdb']->writes = [];
+			$this->o->patch_sync_state( [ 'last_purge' => null ] );
+			self::assertSame( 'updated', $menu->toggle_page( $do, $key ) );
+			$data = $GLOBALS['wpdb']->writes[0][1] ?? [];
+			self::assertSame( $reason, $data['last_error_code'] ?? null, $do );
+			self::assertSame( 1, $this->o->sync_state()['last_purge']['count'] ?? 0, $do . ': before 1.2.0 the row link changed the row and left the cached page as it was' );
+		}
+		$GLOBALS['wpdb']->writes = [];
+		self::assertSame( 'nothing_selected', $menu->toggle_page( 'disable_url', "x' OR 1=1" ), 'not a url key' );
+		self::assertSame( [], $GLOBALS['wpdb']->writes );
+	}
+
 	public function test_restore_is_what_brings_a_disabled_page_back(): void {
 		self::assertTrue( Repository::admin_disabled( self::disabled() ) );
 		self::assertFalse( Repository::admin_disabled( [ 'retired_at' => '2026-12-08 15:00:00', 'last_error_code' => 'AIVIS_RETRACTED' ] ), 'retired by Aivis-OS, not by the admin' );

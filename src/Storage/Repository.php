@@ -68,6 +68,15 @@ final class Repository {
 		// published_at (§11a): when what the page serves last changed — a new
 		// hash, or a row coming back into service. Unchanged content keeps it.
 		$published = ( $changed || ! $was_active || empty( $prev['published_at'] ) ) ? $now : (string) $prev['published_at'];
+		// §11b (G-11): the object the address last resolved to. An address that
+		// resolves to nothing now keeps the object it had — that it is gone, or
+		// moved, is exactly what the daily checks need it for.
+		$object = [ 'type' => null, 'id' => null ];
+		if ( isset( $fields['object_type'], $fields['object_id'] ) && '' !== (string) $fields['object_type'] ) {
+			$object = [ 'type' => (string) $fields['object_type'], 'id' => (string) $fields['object_id'] ];
+		} elseif ( $prev && isset( $prev['object_type'], $prev['object_id'] ) && '' !== (string) $prev['object_type'] ) {
+			$object = [ 'type' => (string) $prev['object_type'], 'id' => (string) $prev['object_id'] ];
+		}
 
 		$data = [
 			'url_key'               => (string) $fields['url_key'],
@@ -89,8 +98,8 @@ final class Repository {
 			'retired_at'            => null,
 			'last_error_code'       => null,
 			'published_at'          => $published,
-			'object_type'           => $fields['object_type'] ?? null,
-			'object_id'             => isset( $fields['object_id'] ) ? (string) $fields['object_id'] : null,
+			'object_type'           => $object['type'],
+			'object_id'             => $object['id'],
 			// §06a: which pipeline built this document, and its ETag (never offered to the other pipeline's route).
 			'pipeline'              => (string) ( $fields['pipeline'] ?? 'v1' ),
 			'source_etag'           => isset( $fields['source_etag'] ) && '' !== (string) $fields['source_etag'] ? substr( (string) $fields['source_etag'], 0, 191 ) : null,
@@ -138,6 +147,26 @@ final class Repository {
 			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				"SELECT url_key, source_url, object_type, object_id FROM {$this->table()}
 				  WHERE active = 1 AND retired_at IS NULL AND object_type IS NOT NULL ORDER BY id ASC LIMIT %d",
+				max( 1, $limit )
+			),
+			ARRAY_A
+		);
+	}
+
+	/**
+	 * §11b (G-02) — the listed pages: every row of the bound business that
+	 * Aivis-OS still lists, whatever its state. A row retired because Aivis-OS
+	 * dropped the page is not one; a row an administrator disabled is.
+	 *
+	 * @return list<array<string,mixed>>
+	 */
+	public function rows_for_presence( string $business_id, int $limit = 2000 ): array {
+		global $wpdb;
+		return (array) $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"SELECT id, url_key, source_url, object_type, object_id FROM {$this->table()}
+				  WHERE business_id = %s AND ( retired_at IS NULL OR last_error_code = 'AIVIS_ADMIN_DISABLED' ) ORDER BY id ASC LIMIT %d",
+				$business_id,
 				max( 1, $limit )
 			),
 			ARRAY_A

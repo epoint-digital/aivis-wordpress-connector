@@ -74,6 +74,7 @@ wp aivis pipeline                 # v1 (default). `wp aivis pipeline v2` only wh
 wp aivis sync --all               # ticks until nothing is pending (20 artifacts per tick)
 wp aivis status                   # counts, last sync, cache adapter, languages, moved pages
 wp aivis pages --state=attention  # the pages that want a decision (same views/filters/search as the Pages screen)
+wp aivis gone --check             # pages Aivis-OS lists that no longer exist on this site; reported, nothing is changed
 wp aivis verify                   # fetches one page over loopback: expect "live"
 wp aivis verify --url=https://example.com/some-page/
 curl -s https://example.com/ | grep -c 'data-aivis="1"'    # expect 1 on a synced page

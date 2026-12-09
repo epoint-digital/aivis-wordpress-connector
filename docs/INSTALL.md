@@ -247,6 +247,10 @@ makes the endpoint answer 404.
 
 `wp aivis status --format=json` prints the same document.
 
+The document also names the pages Aivis-OS lists that no longer exist on this
+site (`delivery.gone`, with the reason and since when). The site reports them and
+changes nothing; see the specification, §11b.
+
 ## Other SEO plugins
 
 Aivis-OS is the primary source of structured data. If Yoast, Rank Math, All in One
@@ -337,6 +341,7 @@ data on uninstall* is ticked — the token is removed either way.
 | Marker missing in view-source | Cache not purged, or the theme does not call `wp_head()` |
 | Sync overdue in Site Health | Set up the system cron above |
 | "Is page X delivered?" | Pages → search the URL; the row shows state, chain, language, when it was generated, published and last seen on the page |
+| A page shows *No longer on this site* | Aivis-OS lists the address, but the page was deleted, is not published, or the site answers "not found" for it. Nothing is delivered and nothing is changed; remove the address in Aivis-OS. `wp aivis gone` lists them, `wp aivis gone --check` checks now instead of waiting for the daily run |
 
 `wp aivis status` prints all of this in one screen, and the runbook
 ([RUNBOOK.md](RUNBOOK.md)) has the drills for each failure.

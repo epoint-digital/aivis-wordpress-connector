@@ -31,7 +31,7 @@ final class PagesPage {
 			$o     = $this->plugin->options();
 			$moved = array_keys( (array) ( $o->sync_state()['moved'] ?? [] ) );
 			$conf  = array_keys( (array) $o->conflicts()['items'] );
-			$w     = PagesQuery::where( [ 'state' => 'attention', 'language' => '', 'chain' => '', 'search' => '' ], $moved, $conf );
+			$w     = PagesQuery::where( [ 'state' => 'attention', 'language' => '', 'chain' => '', 'search' => '' ], $moved, $conf, array_keys( $o->gone_pages() ) );
 			if ( $this->plugin->repository()->count_where( $w['sql'], $w['args'] ) > 0 ) {
 				$f['state'] = 'attention';
 			}

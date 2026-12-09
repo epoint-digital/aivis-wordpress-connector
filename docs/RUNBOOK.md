@@ -183,12 +183,33 @@ to any of those, but other software may have.
 **Symptom.** Status → *Moved pages* lists rows; Site Health says N pages moved; the status
 document's `delivery.moved` is non-empty.
 
-**Cause.** A slug, parent or permalink structure changed, or a post was trashed, after Aivis-OS
-crawled the page. The structured data is keyed to the URL Aivis-OS has.
+**Cause.** A slug, parent or permalink structure changed after Aivis-OS crawled the page. The
+structured data is keyed to the URL Aivis-OS has. A page that was trashed or deleted has not moved:
+see the next section.
 
 **Fix.** Nothing on the WordPress side. Re-crawl the page (or the chain) in Aivis-OS so it learns the
 new URL; the old row retires on the following authoritative syncs. If the move was a mistake,
 restoring the old address makes the entry disappear on the next daily check.
+
+## Pages that no longer exist on the site
+
+**Symptom.** Status → *No longer on this site* shows a count; Pages has a view of that name; the
+status document's `delivery.gone` is non-empty; `wp aivis gone` lists addresses with a reason
+(`deleted`, `unpublished`, `not_found`).
+
+**Cause.** Aivis-OS lists an address whose page was deleted or unpublished on the website, or for
+which the site answers 404. The plugin reports it and changes nothing (specification §11b).
+
+**Fix.** Nothing on the WordPress side when the page is meant to be gone: remove the address from
+its chain in Aivis-OS, and the row retires on the following syncs. When the page is not meant to be
+gone, publish it again (or restore it from the trash); the entry disappears at the next check.
+`wp aivis gone --check` runs the check now.
+
+**"The site did not answer its own control request."** The check asks the site about an address
+only when a page known to be published answers 200 in the same run. When the warning appears the
+host blocks loopback requests, or the site answered slowly or with an error; the warning says which
+address was asked and what came back. Pages known to be deleted or unpublished are still listed;
+only `not_found` needs the loopback.
 
 ## Staging database pushed to live
 

@@ -27,6 +27,8 @@ final class PagesTable extends \WP_List_Table {
 	private array $view_counts = [];
 	/** @var array<string,string> */
 	private array $moved = [];
+	/** @var array<string,array<string,mixed>> url_key => entry of the gone list (§11b) */
+	private array $gone = [];
 	/** @var array<string,array<string,mixed>> */
 	private array $conflicts = [];
 	/** @var array<string,array<string,mixed>> */
@@ -46,17 +48,18 @@ final class PagesTable extends \WP_List_Table {
 		foreach ( $moved as $k => $m ) {
 			$this->moved[ (string) $k ] = (string) ( $m['to'] ?? '' );
 		}
+		$this->gone      = $o->gone_pages();
 		$this->conflicts = (array) $o->conflicts()['items'];
 		$this->chains    = (array) ( $state['chain_summaries'] ?? [] );
 
-		$where  = PagesQuery::where( $this->filters, array_keys( $this->moved ), array_keys( $this->conflicts ) );
+		$where  = PagesQuery::where( $this->filters, array_keys( $this->moved ), array_keys( $this->conflicts ), array_keys( $this->gone ) );
 		$result = $this->plugin->repository()->search( $where['sql'], $where['args'], $this->filters['per_page'], $this->filters['page'], $this->filters['orderby'], $this->filters['order'] );
 		$this->items = $result['rows'];
 		$this->total = $result['total'];
 		$this->set_pagination_args( [ 'total_items' => $this->total, 'per_page' => $this->filters['per_page'] ] );
 
 		$counts            = $this->plugin->repository()->counts();
-		$attention         = PagesQuery::where( [ 'state' => 'attention', 'language' => '', 'chain' => '', 'search' => '' ], array_keys( $this->moved ), array_keys( $this->conflicts ) );
+		$attention         = PagesQuery::where( [ 'state' => 'attention', 'language' => '', 'chain' => '', 'search' => '' ], array_keys( $this->moved ), array_keys( $this->conflicts ), array_keys( $this->gone ) );
 		$this->view_counts = [
 			'all'       => (int) $counts['total'],
 			'attention' => $this->plugin->repository()->count_where( $attention['sql'], $attention['args'] ),
@@ -66,6 +69,7 @@ final class PagesTable extends \WP_List_Table {
 			'suspended' => (int) $counts['suspended'],
 			'retired'   => (int) $counts['retired'],
 			'moved'     => count( $this->moved ),
+			'gone'      => count( $this->gone ),
 			'conflict'  => count( $this->conflicts ),
 		];
 		$this->_column_headers = [ $this->get_columns(), [], $this->get_sortable_columns(), 'page' ];
@@ -102,7 +106,7 @@ final class PagesTable extends \WP_List_Table {
 		$base  = admin_url( 'admin.php?page=' . Menu::SLUG_PAGES );
 		$cur   = $this->filters['state'];
 		$views = [];
-		foreach ( [ 'all', 'attention', 'active', 'stale', 'holding', 'suspended', 'retired', 'moved', 'conflict' ] as $v ) {
+		foreach ( [ 'all', 'attention', 'active', 'stale', 'holding', 'suspended', 'retired', 'moved', 'gone', 'conflict' ] as $v ) {
 			$n = $this->view_counts[ $v ] ?? 0;
 			if ( 0 === $n && ! in_array( $v, [ 'all', 'attention' ], true ) ) {
 				continue;
@@ -175,6 +179,10 @@ final class PagesTable extends \WP_List_Table {
 		if ( isset( $this->moved[ (string) $item['url_key'] ] ) ) {
 			$h .= '<br><span class="description">' . esc_html__( 'now at', 'aivis-os' ) . ' <span class="aivis-url">' . esc_html( (string) wp_parse_url( $this->moved[ (string) $item['url_key'] ], PHP_URL_PATH ) ?: '/' ) . '</span></span>';
 		}
+		if ( isset( $this->gone[ (string) $item['url_key'] ] ) ) {
+			// §11b: said on the row in every view, so a "Not injected" page explains itself.
+			$h .= '<br><span class="description"><strong>' . esc_html( StatusPage::explain_gone( $this->gone[ (string) $item['url_key'] ] ) ) . '</strong></span>';
+		}
 		if ( ! empty( $item['last_error_code'] ) ) {
 			$h .= '<br><span class="description">' . esc_html( StatusPage::explain_code( (string) $item['last_error_code'], $state ) ) . '</span>';
 		}
@@ -185,6 +193,9 @@ final class PagesTable extends \WP_List_Table {
 	public function column_state( array $item ): string {
 		$state = StatusDocument::state_of( $item );
 		$h     = StatusPage::chip_for( $state );
+		if ( isset( $this->gone[ (string) $item['url_key'] ] ) ) {
+			$h .= '<br><span class="aivis-chip aivis-chip--warn" style="margin-top:4px">' . esc_html__( 'No longer on this site', 'aivis-os' ) . '</span>';
+		}
 		if ( isset( $this->conflicts[ (string) $item['source_url'] ] ) ) {
 			$cf = $this->conflicts[ (string) $item['source_url'] ];
 			$h .= '<br><span class="aivis-chip aivis-chip--bad" style="margin-top:4px">' . esc_html( sprintf( /* translators: %s: sources */ __( 'Other JSON-LD: %s', 'aivis-os' ), implode( ', ', array_map( [ \AivisOS\Delivery\Conflicts::class, 'label' ], (array) ( $cf['sources'] ?? [] ) ) ) ) ) . '</span>';
@@ -210,6 +221,10 @@ final class PagesTable extends \WP_List_Table {
 	public function no_items(): void {
 		if ( 'attention' === $this->filters['state'] ) {
 			esc_html_e( 'Nothing needs you. Every page is either injected as Aivis-OS generated it, or retired on purpose.', 'aivis-os' );
+			return;
+		}
+		if ( 'gone' === $this->filters['state'] ) {
+			esc_html_e( 'Every page Aivis-OS lists is still on this site.', 'aivis-os' );
 			return;
 		}
 		esc_html_e( 'No pages match.', 'aivis-os' );

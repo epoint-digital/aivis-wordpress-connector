@@ -86,9 +86,11 @@ final class WPStub {
 	public static array $rest_routes = [];
 	/** Object model for get_permalink / get_term_link / archives (see stubs below). */
 	public static array $objects = [];
+	/** 'HEAD <url>' or 'GET <url>' => status code, or 'error': what the site itself answers over loopback (§11b). */
+	public static array $site_answers = [];
 
 	public static function reset(): void {
-		self::$options = self::$transients = self::$site_transients = self::$http_queue = self::$http_log = self::$scheduled = self::$flags = self::$filters = self::$mail = self::$filter_values = self::$post_ids = self::$rest_routes = self::$objects = [];
+		self::$options = self::$transients = self::$site_transients = self::$http_queue = self::$http_log = self::$scheduled = self::$flags = self::$filters = self::$mail = self::$filter_values = self::$post_ids = self::$rest_routes = self::$objects = self::$site_answers = [];
 		self::$home   = 'https://example.com';
 		self::$locale = 'de_DE';
 		\AivisOS\Delivery\Language::$force_provider = null;
@@ -129,7 +131,7 @@ class WP_REST_Response {
 }
 function register_rest_route( string $ns, string $route, array $args ): bool { WPStub::$rest_routes[ $ns . $route ] = $args; return true; }
 function rest_url( string $path = '' ): string { return WPStub::$home . '/wp-json/' . ltrim( $path, '/' ); }
-if ( ! class_exists( 'WP_Post' ) ) { class WP_Post { public int $ID = 0; public string $post_type = 'post'; public function __construct( int $id = 0 ) { $this->ID = $id; } } }
+if ( ! class_exists( 'WP_Post' ) ) { class WP_Post { public int $ID = 0; public string $post_type = 'post'; public string $post_status = 'publish'; public function __construct( int $id = 0 ) { $this->ID = $id; } } }
 if ( ! class_exists( 'WP_Term' ) ) { class WP_Term { public int $term_id = 0; public string $taxonomy = 'category'; public string $slug = ''; public function __construct( int $id = 0, string $tax = 'category', string $slug = '' ) { $this->term_id = $id; $this->taxonomy = $tax; $this->slug = $slug; } } }
 /** Object model stubs: WPStub::$objects = [ 'posts' => [id => url], 'terms' => [id => [tax, slug, url]], 'archives' => [type => url], 'taxonomies' => [name => slug] ] */
 function get_permalink( mixed $post = 0 ): string|false { $id = is_object( $post ) ? (int) $post->ID : (int) $post; return WPStub::$objects['posts'][ $id ] ?? false; }
@@ -138,6 +140,12 @@ function get_term_by( string $field, mixed $value, string $tax = '' ): mixed { f
 function get_post_type_archive_link( string $type ): string|false { return WPStub::$objects['archives'][ $type ] ?? false; }
 function get_post_types( array $args = [], string $output = 'names' ): array { $types = array_keys( WPStub::$objects['archives'] ?? [] ); $types = array_values( array_unique( array_merge( [ 'post', 'page' ], $types ) ) ); if ( 'objects' === $output ) { return array_map( fn( $t ) => (object) [ 'name' => $t, 'has_archive' => isset( WPStub::$objects['archives'][ $t ] ) ], $types ); } return $types; }
 function get_taxonomies( array $args = [], string $output = 'names' ): array { $taxes = WPStub::$objects['taxonomies'] ?? [ 'category' => 'category', 'post_tag' => 'tag' ]; if ( 'objects' === $output ) { return array_map( fn( $slug, $name ) => (object) [ 'name' => $name, 'rewrite' => [ 'slug' => $slug ] ], $taxes, array_keys( $taxes ) ); } return array_keys( $taxes ); }
+/** A post exists when it has an address in $objects['posts']; its status is $objects['status'][id], "publish" when not given. */
+function get_post( mixed $post = null ): ?WP_Post { $id = is_object( $post ) ? (int) $post->ID : (int) $post; if ( ! isset( WPStub::$objects['posts'][ $id ] ) ) { return null; } $p = new WP_Post( $id ); $p->post_status = (string) ( WPStub::$objects['status'][ $id ] ?? 'publish' ); return $p; }
+function is_post_publicly_viewable( mixed $post = null ): bool { $p = get_post( $post ); return null !== $p && 'publish' === $p->post_status; }
+function get_term( mixed $term, string $tax = '' ): mixed { $id = is_object( $term ) ? (int) $term->term_id : (int) $term; return isset( WPStub::$objects['terms'][ $id ] ) ? new WP_Term( $id, (string) WPStub::$objects['terms'][ $id ][0], (string) WPStub::$objects['terms'][ $id ][1] ) : null; }
+function get_post_type_object( string $name ): ?object { foreach ( get_post_types( [], 'objects' ) as $t ) { if ( $t->name === $name ) { return $t; } } return null; }
+function _prime_post_caches( array $ids, bool $terms = true, bool $meta = true ): void {}
 function add_meta_box( string $id, string $title, mixed $cb, mixed $screen = null, string $ctx = 'advanced', string $prio = 'default' ): void { WPStub::$flags['meta_boxes'][] = [ $id, $screen ]; }
 function esc_url( string $u ): string { return $u; }
 function wp_nonce_url( string $u, string $action = '' ): string { return $u . '&_wpnonce=stub'; }
@@ -236,8 +244,23 @@ function wp_schedule_event( int $ts, string $rec, string $hook, array $args = []
 function wp_schedule_single_event( int $ts, string $hook, array $args = [] ): bool { WPStub::$scheduled[ $hook . ':' . md5( serialize( $args ) ) ] = [ $ts, 'single' ]; return true; }
 function wp_clear_scheduled_hook( string $hook, array $args = [] ): int { unset( WPStub::$scheduled[ $hook ] ); return 1; }
 
+/** The site's own answer over loopback, when a test scripted one for this method and URL. */
+function aivis_test_site_answer( string $method, string $url ): mixed {
+	$a = WPStub::$site_answers[ $method . ' ' . $url ] ?? null;
+	if ( null === $a ) { return null; }
+	return 'error' === $a ? new WP_Error( 'http_request_failed', 'loopback blocked' ) : [ 'response' => [ 'code' => (int) $a, 'message' => '' ], 'headers' => [], 'body' => '' ];
+}
+function wp_safe_remote_head( string $url, array $args = [] ): mixed {
+	WPStub::$http_log[] = [ $url, $args + [ '_method' => 'HEAD' ] ];
+	$a = aivis_test_site_answer( 'HEAD', $url );
+	if ( null !== $a ) { return $a; }
+	if ( ! WPStub::$http_queue ) { return new WP_Error( 'no_queue', 'test queue empty' ); }
+	return array_shift( WPStub::$http_queue );
+}
 function wp_safe_remote_get( string $url, array $args = [] ): mixed {
 	WPStub::$http_log[] = [ $url, $args ];
+	$a = aivis_test_site_answer( 'GET', $url );
+	if ( null !== $a ) { return $a; }
 	if ( ! WPStub::$http_queue ) { return new WP_Error( 'no_queue', 'test queue empty' ); }
 	return array_shift( WPStub::$http_queue );
 }

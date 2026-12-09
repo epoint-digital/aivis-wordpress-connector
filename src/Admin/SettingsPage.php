@@ -350,7 +350,7 @@ final class SettingsPage {
 		$o->set_token_status( null );
 		$o->clear_business();
 		delete_transient( 'aivis_os_businesses' );
-		$o->patch_sync_state( [ 'in_progress' => '', 'inventory' => [], 'chains' => null, 'pending' => [], 'chain_summaries' => [], 'chain_ids' => [], 'language_mismatch' => [], 'moved' => [], 'last_authoritative' => null ] );
+		$o->patch_sync_state( [ 'in_progress' => '', 'inventory' => [], 'chains' => null, 'pending' => [], 'chain_summaries' => [], 'chain_ids' => [], 'language_mismatch' => [], 'moved' => [], 'gone' => [], 'gone_probe_after' => 0, 'last_authoritative' => null ] );
 		$urls = $this->plugin->repository()->deactivate_chains_not_in( [], ErrorCode::ENVIRONMENT_SWITCHED );
 		if ( $urls ) {
 			$this->plugin->synchronizer()->purge( $urls );

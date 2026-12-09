@@ -451,6 +451,25 @@ final class Options {
 		return (array) get_option( 'aivis_os_sync_state', [] );
 	}
 
+	/**
+	 * §11b — listed pages that no longer exist on this site, by url_key:
+	 * `url`, `reason` (deleted | unpublished | not_found), `since`. Longest
+	 * gone first.
+	 *
+	 * @return array<string,array<string,mixed>>
+	 */
+	public function gone_pages(): array {
+		$out = [];
+		foreach ( (array) ( $this->sync_state()['gone'] ?? [] ) as $key => $g ) {
+			if ( is_array( $g ) && '' !== (string) ( $g['url'] ?? '' ) ) {
+				$out[ (string) $key ] = $g;
+			}
+		}
+		// Longest gone first: the entries Aivis-OS has had most time to act on.
+		uasort( $out, static fn( array $a, array $b ): int => [ (int) ( $a['since'] ?? 0 ), (string) $a['url'] ] <=> [ (int) ( $b['since'] ?? 0 ), (string) $b['url'] ] );
+		return $out;
+	}
+
 	/** @param array<string,mixed> $patch */
 	public function patch_sync_state( array $patch ): void {
 		$d = array_merge( $this->sync_state(), $patch );

@@ -25,6 +25,8 @@ final class StatusDocument {
 
 	/** Bump when the document's shape changes incompatibly. */
 	public const SCHEMA = 1;
+	/** §11b (G-10) — how many gone pages the main document lists; `goneCount` says how many there are. */
+	public const GONE_MAX = 200;
 
 	public function __construct(
 		private readonly Options $options,
@@ -50,6 +52,12 @@ final class StatusDocument {
 		$moved  = [];
 		foreach ( (array) ( $state['moved'] ?? [] ) as $m ) {
 			$moved[] = [ 'url' => (string) $m['from'], 'currentUrl' => (string) $m['to'], 'since' => gmdate( 'c', (int) $m['since'] ) ];
+		}
+		// §11b: longest gone first (the order Options::gone_pages() gives).
+		$gone_all = array_values( $this->options->gone_pages() );
+		$gone = [];
+		foreach ( array_slice( $gone_all, 0, self::GONE_MAX ) as $g ) {
+			$gone[] = [ 'url' => (string) $g['url'], 'reason' => (string) ( $g['reason'] ?? '' ), 'since' => gmdate( 'c', (int) ( $g['since'] ?? 0 ) ) ];
 		}
 		return [
 			'connector'   => 'aivis-os',
@@ -85,6 +93,10 @@ final class StatusDocument {
 				// Pages whose address changed since Aivis-OS crawled them (§11). A fact; Aivis-OS decides.
 				'moved'        => $moved,
 				'movedCheckedAt' => ! empty( $state['moved_checked_at'] ) ? gmdate( 'c', (int) $state['moved_checked_at'] ) : null,
+				// Listed pages that no longer exist on this site (§11b). A fact; Aivis-OS decides.
+				'gone'           => $gone,
+				'goneCount'      => count( $gone_all ),
+				'goneCheckedAt'  => ! empty( $state['gone_checked_at'] ) ? gmdate( 'c', (int) $state['gone_checked_at'] ) : null,
 			],
 			'cache'       => [
 				'adapter'   => $this->cache->adapter()->id(),
@@ -120,7 +132,15 @@ final class StatusDocument {
 		$more  = count( $rows ) > $limit;
 		$rows  = array_slice( $rows, 0, $limit );
 		$moved = (array) ( $this->options->sync_state()['moved'] ?? [] );
-		$items = array_map( static fn( array $r ): array => self::item( $r, isset( $moved[ (string) ( $r['url_key'] ?? '' ) ] ) ? (string) $moved[ (string) $r['url_key'] ]['to'] : null ), $rows );
+		$gone  = $this->options->gone_pages();
+		$items = array_map(
+			static fn( array $r ): array => self::item(
+				$r,
+				isset( $moved[ (string) ( $r['url_key'] ?? '' ) ] ) ? (string) $moved[ (string) $r['url_key'] ]['to'] : null,
+				$gone[ (string) ( $r['url_key'] ?? '' ) ] ?? null
+			),
+			$rows
+		);
 		$last  = $rows ? (int) end( $rows )['id'] : null;
 		return [
 			'items'      => $items,
@@ -130,13 +150,16 @@ final class StatusDocument {
 	}
 
 	/**
-	 * @param array<string,mixed> $r
+	 * @param array<string,mixed>      $r
+	 * @param array<string,mixed>|null $gone The page's entry in the gone list (§11b), if it has one.
 	 * @return array<string,mixed>
 	 */
-	public static function item( array $r, ?string $current_url = null ): array {
+	public static function item( array $r, ?string $current_url = null, ?array $gone = null ): array {
 		return [
 			'url'          => (string) $r['source_url'],
 			'currentUrl'   => $current_url,
+			'goneReason'   => null !== $gone ? (string) ( $gone['reason'] ?? '' ) : null,
+			'goneSince'    => null !== $gone ? gmdate( 'c', (int) ( $gone['since'] ?? 0 ) ) : null,
 			'objectType'   => isset( $r['object_type'] ) && '' !== (string) $r['object_type'] ? (string) $r['object_type'] : null,
 			'objectId'     => isset( $r['object_id'] ) && '' !== (string) $r['object_id'] ? (string) $r['object_id'] : null,
 			'urlId'        => (string) $r['url_id'],

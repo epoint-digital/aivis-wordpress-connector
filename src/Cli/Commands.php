@@ -206,6 +206,7 @@ final class Commands {
 			'cache_adapter'      => $this->plugin->cache()->adapter()->id(),
 			'last_purge'         => $state['last_purge']['state'] ?? '-',
 			'moved_pages'        => count( (array) ( $state['moved'] ?? [] ) ),
+			'gone_pages'         => count( $o->gone_pages() ),
 			'language_provider'  => \AivisOS\Delivery\Language::provider(),
 			'languages'          => implode( ', ', array_map(
 				static fn( array $l ): string => $l['code'] . ':' . count( $l['chains'] ),
@@ -307,7 +308,7 @@ final class Commands {
 	 *
 	 * ## OPTIONS
 	 * [--state=<state>]
-	 * : attention | active | stale | holding | suspended | retired | inactive | moved | conflict
+	 * : attention | active | stale | holding | suspended | retired | inactive | moved | gone | conflict
 	 *
 	 * [--language=<code>]
 	 * [--chain=<id>]
@@ -333,7 +334,8 @@ final class Commands {
 		);
 		$moved = (array) ( $o->sync_state()['moved'] ?? [] );
 		$conf  = (array) $o->conflicts()['items'];
-		$w     = \AivisOS\Admin\PagesQuery::where( $f, array_keys( $moved ), array_keys( $conf ) );
+		$gone  = $o->gone_pages();
+		$w     = \AivisOS\Admin\PagesQuery::where( $f, array_keys( $moved ), array_keys( $conf ), array_keys( $gone ) );
 		$r     = $this->plugin->repository()->search( $w['sql'], $w['args'], $f['per_page'], $f['page'], $f['orderby'], $f['order'] );
 		$rows  = [];
 		foreach ( $r['rows'] as $row ) {
@@ -345,11 +347,56 @@ final class Commands {
 				'generated' => (string) ( $row['source_generated_at'] ?? '' ),
 				'published' => (string) ( $row['published_at'] ?? '' ),
 				'moved_to'  => (string) ( $moved[ (string) $row['url_key'] ]['to'] ?? '' ),
+				'gone'      => (string) ( $gone[ (string) $row['url_key'] ]['reason'] ?? '' ),
 				'error'     => (string) ( $row['last_error_code'] ?? '' ),
 			];
 		}
 		\WP_CLI::log( sprintf( '%d of %d pages (page %d, %d per page)%s', count( $rows ), $r['total'], $f['page'], $f['per_page'], '' !== $f['state'] ? ' — ' . $f['state'] : '' ) );
-		\WP_CLI\Utils\format_items( (string) ( $assoc['format'] ?? 'table' ), $rows, [ 'url', 'state', 'language', 'chain', 'generated', 'published', 'moved_to', 'error' ] );
+		\WP_CLI\Utils\format_items( (string) ( $assoc['format'] ?? 'table' ), $rows, [ 'url', 'state', 'language', 'chain', 'generated', 'published', 'moved_to', 'gone', 'error' ] );
+	}
+
+	/**
+	 * Pages Aivis-OS lists that no longer exist on this site.
+	 *
+	 * The site reports them and changes nothing: no page is retired or removed
+	 * because of it. Aivis-OS reads the list in the status document. Reasons:
+	 * deleted, unpublished, not_found (the site answers 404 or 410).
+	 *
+	 * ## OPTIONS
+	 * [--check]
+	 * : Run the check now. Without it the result of the last check is shown.
+	 *
+	 * [--format=<format>]
+	 * : table|json|csv. Default table.
+	 *
+	 * ## EXAMPLES
+	 *     wp aivis gone
+	 *     wp aivis gone --check
+	 */
+	public function gone( array $args, array $assoc ): void {
+		$o = $this->plugin->options();
+		if ( isset( $assoc['check'] ) ) {
+			$r = $this->plugin->verifier()->check_presence();
+			\WP_CLI::log( sprintf( '%d pages checked; %d addresses asked over loopback.', $r['checked'], $r['asked'] ) );
+			if ( 'unavailable' === $r['http'] ) {
+				$c = (array) ( $o->sync_state()['gone_control'] ?? [] );
+				\WP_CLI::warning( sprintf( 'The site did not answer its own control request (%s: %s), so no address was asked and nothing new is reported as "not found". Pages known to be deleted or unpublished are still listed.', (string) ( $c['url'] ?? '' ), (string) ( $c['answer'] ?? '' ) ) );
+			}
+		}
+		if ( empty( $o->sync_state()['gone_checked_at'] ) ) {
+			\WP_CLI::warning( 'Not checked yet. The check runs once a day; run it now with: wp aivis gone --check' );
+			return;
+		}
+		$rows = [];
+		foreach ( $o->gone_pages() as $g ) {
+			$rows[] = [ 'url' => (string) $g['url'], 'reason' => (string) ( $g['reason'] ?? '' ), 'since' => gmdate( 'c', (int) ( $g['since'] ?? 0 ) ) ];
+		}
+		$format = (string) ( $assoc['format'] ?? 'table' );
+		if ( ! $rows && 'table' === $format ) {
+			\WP_CLI::success( 'Every page Aivis-OS lists is still on this site.' );
+			return;
+		}
+		\WP_CLI\Utils\format_items( $format, $rows, [ 'url', 'reason', 'since' ] );
 	}
 
 	/**
