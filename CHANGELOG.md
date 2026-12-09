@@ -8,7 +8,34 @@ file, `readme.txt` and the git tag do not agree with it.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
+### Added
+- **Pages that no longer exist on the site are found and reported**
+  (specification §11b). Aivis-OS goes on listing a page that was deleted or
+  unpublished on the website; only the site knows. A daily check, also run after
+  *Sync now*, establishes it from the site's own data (the page was deleted, or is
+  no longer published) and, for an address the site cannot attribute to a page,
+  from the site's own answer (404 or 410, asked twice, and only when a page known
+  to be published answers in the same check).
+  - Shown under **Pages → No longer on this site**, with the reason and since
+    when on the row, and in a box on the Status screen.
+  - Readable for Aivis-OS in the status document: `delivery.gone`,
+    `delivery.goneCount`, `delivery.goneCheckedAt`, and per page `goneReason` and
+    `goneSince`. Additions only; the document's `schema` stays 1.
+  - Nothing is changed because of it. No page is retired, removed or left out of
+    the sync; what to do with the address is decided in Aivis-OS.
+  - `wp aivis gone [--check]`, `wp aivis pages --state=gone`, and a `gone_pages`
+    line in `wp aivis status`.
+- `docs/CONNECTOR-BRIEF-1.2.0.md`: what this release changes, in portable words,
+  for the maintainers of the other connectors.
+
 ### Fixed
+- Refreshing a single page (*Refresh now*, a bulk *Refresh*,
+  `wp aivis refresh <url>`, the lookup after saving a post) could not store a new
+  document and ended with `AIVIS_DB_WRITE`: the id of such a run was longer than
+  the database column it is written to, and WordPress refuses such a write. The
+  scheduled sync was not affected. (#84)
 - Bulk actions on the Pages screen (*Refresh*, *Disable here*, *Restore*) ended in
   WordPress's "The link you followed has expired". The list table prints a
   `_wpnonce` of its own into the form and it replaced the plugin's; the form's
@@ -18,10 +45,20 @@ file, `readme.txt` and the git tag do not agree with it.
   forgotten the disable. A disabled page now stays disabled until *Restore*: it is
   not fetched, not refreshed and not cleaned up (specification R-04).
 
+- A page in the trash was reported as *moved* to its `__trashed` address. A page
+  that was deleted or is no longer published has not moved; it is listed as no
+  longer on this site.
+- *Disable here* and *Restore* under a single page did not purge the page's
+  cache; the bulk actions did.
+
 ### Changed
 - After a bulk action the Pages screen returns to the view it came from.
 - *Refresh now* on a disabled page says that nothing was asked, instead of
   "Page re-checked".
+- *Needs attention*, on Pages and on Status, leaves out pages that no longer
+  exist on the site: nothing on the site needs doing for them.
+- A page's row keeps the post, term or archive its address last led to, also
+  when a later sync finds nothing at that address.
 
 ## [1.1.0] - 2026-11-21
 

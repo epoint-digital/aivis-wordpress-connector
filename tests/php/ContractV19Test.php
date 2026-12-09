@@ -347,7 +347,7 @@ final class ContractV19Test extends TestCase {
 		$o    = Plugin::instance()->options();
 		set_transient( 'aivis_os_businesses', [ [ 'id' => 'stale' ] ], 300 );
 		WPStub::queue( 200, [ 'email' => null, 'name' => null, 'tokenName' => 'wp-bound', 'businessId' => 'biz_live', 'business' => [ 'id' => 'biz_live', 'name' => 'Example', 'baseUrl' => 'https://example.com' ], 'permissions' => [ 'jsonld:read' ] ], [ 'x-aivis-api-version' => '1.9.0', 'x-aivis-min-client' => '1.0.0' ] );
-		WPStub::queue( 200, [ 'apiVersion' => '1.9.0', 'minClientVersion' => '1.0.0', 'nextMinClient' => [ 'version' => '1.2.0', 'effectiveFrom' => '2027-01-01' ], 'rateLimits' => [ 'perToken' => [ 'limit' => 600, 'windowSeconds' => 60 ], 'perIp' => [ 'limit' => 60, 'windowSeconds' => 60 ] ], 'deprecations' => [], 'entries' => [] ] );
+		WPStub::queue( 200, [ 'apiVersion' => '1.9.0', 'minClientVersion' => '1.0.0', 'nextMinClient' => [ 'version' => '9.9.0', 'effectiveFrom' => '2027-01-01' ], 'rateLimits' => [ 'perToken' => [ 'limit' => 600, 'windowSeconds' => 60 ], 'perIp' => [ 'limit' => 60, 'windowSeconds' => 60 ] ], 'deprecations' => [], 'entries' => [] ] );
 		self::assertSame( 'connected', $menu->test_connection() );
 		$ts = $o->token_status();
 		self::assertTrue( $ts['valid'] );
@@ -359,7 +359,8 @@ final class ContractV19Test extends TestCase {
 		self::assertFalse( get_transient( 'aivis_os_businesses' ), 'the cached business list belongs to the previous token' );
 		$api = $o->api_info();
 		self::assertSame( '1.9.0', $api['version'] );
-		self::assertSame( [ 'version' => '1.2.0', 'effective_from' => '2027-01-01' ], $api['next_min_client'] );
+		// 9.9.0: a minimum above whatever this plugin's version is, so a release does not turn the test.
+		self::assertSame( [ 'version' => '9.9.0', 'effective_from' => '2027-01-01' ], $api['next_min_client'] );
 		self::assertSame( [ 'limit' => 600, 'window' => 60 ], $api['rate_limit'] );
 		self::assertSame( 'recommended', ( new SiteHealth( Plugin::instance() ) )->test_api()['status'], 'a raised minimum is announced' );
 

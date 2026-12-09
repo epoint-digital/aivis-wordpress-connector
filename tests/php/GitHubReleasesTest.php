@@ -17,16 +17,20 @@ final class GitHubReleasesTest extends TestCase {
 
 	public function test_default_channel_is_stable_and_asks_github_for_latest(): void {
 		self::assertSame( 'stable', GitHubReleases::channel() );
-		WPStub::queue( 200, self::rel( 'v1.2.0' ) );
+		// 9.9.0: later than whatever this plugin's version is, so a release does not turn the test.
+		WPStub::queue( 200, self::rel( 'v9.9.0' ) );
 		$u = ( new GitHubReleases() )->check( false, [], AIVIS_OS_BASENAME, [] );
 		self::assertStringEndsWith( '/releases/latest', parse_url( WPStub::$http_log[0][0], PHP_URL_PATH ) );
-		self::assertSame( '1.2.0', $u['version'] );
-		self::assertSame( 'https://github.com/x/y/releases/download/v1.2.0/aivis-os.zip', $u['package'] );
+		self::assertSame( '9.9.0', $u['version'] );
+		self::assertSame( 'https://github.com/x/y/releases/download/v9.9.0/aivis-os.zip', $u['package'] );
 	}
 
 	public function test_same_or_older_release_and_missing_asset_are_not_updates(): void {
-		WPStub::queue( 200, self::rel( 'v1.0.0' ) );
+		WPStub::queue( 200, self::rel( 'v' . AIVIS_OS_VERSION ) );
 		self::assertFalse( ( new GitHubReleases() )->check( false, [], AIVIS_OS_BASENAME, [] ), 'same version' );
+		WPStub::reset();
+		WPStub::queue( 200, self::rel( 'v1.0.0' ) );
+		self::assertFalse( ( new GitHubReleases() )->check( false, [], AIVIS_OS_BASENAME, [] ), 'an older version' );
 		WPStub::reset();
 		WPStub::queue( 200, self::rel( 'v9.0.0', false, false, false ) );
 		self::assertFalse( ( new GitHubReleases() )->check( false, [], AIVIS_OS_BASENAME, [] ), 'no built asset' );

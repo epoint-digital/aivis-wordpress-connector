@@ -4,7 +4,7 @@ Tags: structured data, json-ld, schema, seo, ai
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -96,6 +96,13 @@ Yes, with WPML, Polylang, TranslatePress or Weglot. Aivis-OS has one chain per l
 Aivis-OS should be the only source of JSON-LD on a page. The plugin reports other sources on its Settings screen and says where to switch each one off; it never changes another plugin. Rank Math: Dashboard → Modules → switch off Schema (Structured Data). Yoast SEO has no setting for this; add `add_filter( 'wpseo_json_ld_output', '__return_false' );` with a code snippet plugin or in your theme. Titles, meta descriptions and sitemaps keep working in both.
 
 == Changelog ==
+
+= 1.2.0 =
+* New: pages that Aivis-OS still lists but that no longer exist on the site are found by a daily check and shown under Pages → No longer on this site. Aivis-OS can read the list. Nothing on the site is changed because of it.
+* Fixed: bulk actions on the Pages screen ended in "The link you followed has expired".
+* Fixed: a page disabled with "Disable here" was delivered again after the next sync. It now stays disabled until "Restore".
+* Fixed: "Refresh now" for a single page could not store a new document.
+* Fixed: a page in the trash was reported as moved.
 
 = 1.1.0 =
 * The plugin is now called JSON-LD Delivery for Aivis-OS, and the word mark is written Aivis-OS throughout.
