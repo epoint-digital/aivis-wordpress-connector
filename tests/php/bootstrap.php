@@ -40,8 +40,29 @@ final class WPDBStub {
 	/** Unscripted: an INSERT IGNORE claim succeeds (the lock is free), everything else affects 0 rows. */
 	public function query( string $sql ): int|bool { $this->queries[] = $sql; if ( $this->query_results ) { return array_shift( $this->query_results ); } return str_starts_with( ltrim( $sql ), 'INSERT IGNORE' ) ? 1 : 0; }
 	public array $writes = [];
-	public function update( string $t, array $d, array $w, mixed $f = null, mixed $wf = null ): int|false { $this->writes[] = [ 'update', $d, $w ]; return 1; }
-	public function insert( string $t, array $d, mixed $f = null ): int|false { $this->writes[] = [ 'insert', $d, [] ]; return 1; }
+	/** Writes refused because a value does not fit its column: [ kind, column, value ]. */
+	public array $refused = [];
+	/**
+	 * What the real wpdb does and a stub that accepts everything hides (#84): a
+	 * string longer than its char/varchar column is not truncated, the whole
+	 * write is refused. Column lengths are read from the plugin's own schema.
+	 */
+	private function fits( string $kind, array $d ): bool {
+		static $lengths = null;
+		if ( null === $lengths ) {
+			preg_match_all( '/^\s*([a-z_]+) (?:var)?char\((\d+)\)/m', (string) file_get_contents( dirname( __DIR__, 2 ) . '/src/Storage/Schema.php' ), $m, PREG_SET_ORDER );
+			$lengths = array_column( $m, 2, 1 );
+		}
+		foreach ( $d as $column => $value ) {
+			if ( is_string( $value ) && isset( $lengths[ $column ] ) && strlen( $value ) > (int) $lengths[ $column ] ) {
+				$this->refused[] = [ $kind, $column, $value ];
+				return false;
+			}
+		}
+		return true;
+	}
+	public function update( string $t, array $d, array $w, mixed $f = null, mixed $wf = null ): int|false { if ( ! $this->fits( 'update', $d ) ) { return false; } $this->writes[] = [ 'update', $d, $w ]; return 1; }
+	public function insert( string $t, array $d, mixed $f = null ): int|false { if ( ! $this->fits( 'insert', $d ) ) { return false; } $this->writes[] = [ 'insert', $d, [] ]; return 1; }
 	public function get_charset_collate(): string { return ''; }
 }
 $GLOBALS['wpdb'] = new WPDBStub();
@@ -74,6 +95,7 @@ final class WPStub {
 		$GLOBALS['wpdb']->rows = [];
 		$GLOBALS['wpdb']->queries = [];
 		$GLOBALS['wpdb']->writes = [];
+		$GLOBALS['wpdb']->refused = [];
 		$GLOBALS['wpdb']->query_results = [];
 		$GLOBALS['wpdb']->vars = [];
 	}

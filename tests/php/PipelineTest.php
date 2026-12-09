@@ -344,6 +344,41 @@ final class PipelineTest extends TestCase {
 		self::assertSame( [ [ 'v2', '"e1"' ] ], self::stored() );
 	}
 
+	/** #84 */
+	public function test_a_single_page_refresh_writes_only_values_that_fit_their_columns(): void {
+		// The run id goes into last_seen_sync_id, char(36). A real database refuses a
+		// longer value, and with it the whole write: the document was never stored.
+		WPStub::queue( 200, self::list( [ self::row( 'u1', self::A ) ] ), self::H );
+		WPStub::queue( 200, self::envelope( 'u1', self::A ), self::H + [ 'etag' => '"e1"' ] );
+		$out = $this->sync()->refresh_url( self::A );
+		self::assertSame( 'serve', $out['action'] ?? null, json_encode( $out ) );
+		self::assertSame( [], $GLOBALS['wpdb']->refused );
+		$id = (string) $GLOBALS['wpdb']->writes[0][1]['last_seen_sync_id'];
+		self::assertMatchesRegularExpression( '/^[0-9a-f-]{36}$/', $id );
+
+		// "Not generated yet" is recorded too, instead of failing without a trace.
+		$GLOBALS['wpdb']->rows   = [ self::local( self::A ) ];
+		$GLOBALS['wpdb']->writes = [];
+		WPStub::queue( 200, self::list( [ self::row( 'u1', self::A, self::NO_V1 ) ] ), self::H );
+		$this->sync()->refresh_url( self::A );
+		self::assertSame( [], $GLOBALS['wpdb']->refused );
+		self::assertNotSame( [], $GLOBALS['wpdb']->writes );
+	}
+
+	/** #84 */
+	public function test_the_test_database_refuses_what_a_real_one_refuses(): void {
+		$db = $GLOBALS['wpdb'];
+		self::assertFalse( $db->update( 't', [ 'last_seen_sync_id' => 'manual-' . str_repeat( 'a', 36 ) ], [ 'id' => 1 ] ) );
+		self::assertSame( 'last_seen_sync_id', $db->refused[0][1] );
+		self::assertSame( 1, $db->update( 't', [ 'last_seen_sync_id' => str_repeat( 'a', 36 ) ], [ 'id' => 1 ] ) );
+		self::assertFalse( $db->insert( 't', [ 'last_error_code' => str_repeat( 'A', 33 ) ] ) );
+		foreach ( ( new \ReflectionClass( \AivisOS\Domain\ErrorCode::class ) )->getConstants() as $name => $code ) {
+			if ( is_string( $code ) && str_starts_with( $code, 'AIVIS_' ) ) {
+				self::assertLessThanOrEqual( 32, strlen( $code ), "{$name} must fit last_error_code varchar(32)" );
+			}
+		}
+	}
+
 	/* ── choosing it ──────────────────────────────────────────────────── */
 
 	/** TC-14 */

@@ -255,7 +255,10 @@ final class Synchronizer {
 		} catch ( \Throwable ) {
 			return [ 'ok' => false, 'error' => 'not an http(s) URL' ];
 		}
-		$sync_id        = 'manual-' . wp_generate_uuid4();
+		// A plain UUID: the id is written to last_seen_sync_id, a char(36) column, and
+		// wpdb refuses a write whose value does not fit (#84 — the "manual-" prefix
+		// it used to carry made every store of a single-page refresh fail).
+		$sync_id        = wp_generate_uuid4();
 		$this->pipeline = $this->options->pipeline();
 		if ( 'v1' !== $this->pipeline && ! $this->pipeline_offered() ) {
 			return [ 'ok' => false, 'error' => 'the selected instance does not offer the chosen pipeline' ];
