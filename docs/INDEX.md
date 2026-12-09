@@ -20,6 +20,7 @@ Plugin slug `aivis-os`.
 |---|---|---|
 | [`docs/SPECIFICATION.md`](SPECIFICATION.md) | Specification, adapted rev 2 — source of truth, versioned with the code | Engineers, reviewers |
 | [`docs/API-REQUIREMENTS.md`](API-REQUIREMENTS.md) | API-1 … API-11: what the connector needs from the Aivis-OS Public API, with proposed contracts and interim behaviour | Aivis-OS platform team |
+| [`docs/CONNECTOR-BRIEF-1.2.0.md`](CONNECTOR-BRIEF-1.2.0.md) | What plugin 1.2.0 changes, in portable words: *Disable here* as a lasting decision (R-04), pages that no longer exist on the site (§11b), the new status-document fields, the test cases to mirror | Maintainers of the other connectors (Drupal) |
 | [`docs/api-requirements.html`](api-requirements.html) | The same requirements as a rendered page with embedded JSON-LD and a machine-readable JSON block (checked in CI) | Aivis-OS platform team, tooling |
 | [`docs/INSTALL.md`](INSTALL.md) | Installation and operation | Site operators |
 | [`docs/RUNBOOK.md`](RUNBOOK.md) | Drills: API outage, revoked token, malformed artifact, wrong business, dead cron, failed purge, retraction, rollback, language without a chain, status-key leak, disconnect | Site operators, support |
@@ -59,7 +60,7 @@ src/Rest/                    StatusController + StatusDocument — the status Ai
 src/Cache/                   CacheAdapter, PurgeResult, adapters (WP Super Cache, W3TC, LiteSpeed, Manual)
 src/Admin/                   Menu, StatusPage (overview), PagesPage/PagesTable/PagesQuery (list), SettingsPage,
                              ObjectBox (edit screens), Notices, SiteHealth, AdminBar
-src/Cli/Commands.php         wp aivis connection|sync|status|verify|refresh|languages|status-key
+src/Cli/Commands.php         wp aivis connection|sync|status|verify|refresh|languages|status-key|pages|gone|pipeline|environment
 src/Update/GitHubReleases.php  Update URI answers from GitHub Releases
 src/Domain/                  UrlKey (local normalization), ErrorCode, Action
 src/reference/connector-logic.mjs  JS reference of the decision rules, held to the PHP by tests

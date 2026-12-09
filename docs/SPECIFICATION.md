@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Specification version | **1.2.0** (adds §06a, the pipeline choice; supersedes 1.1.0 of 09 Sep 2026, 1.0.0 of 05 Sep 2026 and adapted rev 1 of 08 Aug 2026) |
-| Target plugin version | 1.1.0 |
-| Date | 21 Nov 2026 |
+| Specification version | **1.3.0** (adds §11b, pages that no longer exist on the site, and makes *Disable here* a lasting decision, R-04; supersedes 1.2.0 of 21 Nov 2026, 1.1.0 of 09 Sep 2026, 1.0.0 of 05 Sep 2026 and adapted rev 1 of 08 Aug 2026) |
+| Target plugin version | 1.2.0 |
+| Date | 09 Dec 2026 |
 | Repository | `aivis-wordpress-connector` |
 | Plugin slug / text domain | `aivis-os` (bootstrap `aivis-os.php`) |
 | License | GPL-2.0-or-later (deliberately different from the edge connector's Apache-2.0) |
@@ -62,7 +62,8 @@ cannot yet provide it, and what removes it:
 Already removed under the principle: email notifications about conflicts (notification policy is
 Aivis-OS's; the status document carries the conflicts). Moved to Aivis-OS without any API change, and
 therefore not filed as asks: conflict analysis and duplicate-type severity from the public page,
-cache-busting self-tests, coverage against the public sitemap, artifact versioning and restore.
+cache-busting self-tests, coverage against the public sitemap, artifact versioning and restore,
+and what to do with an address the site reports as gone (§11b).
 
 **Marked `verify at build`** — one item remains (rev 1 had three):
 
@@ -92,6 +93,9 @@ multi-chain winner rule and trailing-slash matching (§03).
 | 11 | `data-aivis` marker documented as a shared contract (§14) | The edge worker depends on it; no document stated it |
 | 12 | **Contract 1.9.0 adopted** (§03, §04, §06, §07a, §13, §19; spec 1.1.0, 2026-09-09) | All eleven API asks shipped: classification by `error.code`, 410 `withdrawn`, 426 and the version headers, bound tokens, chain `languageCode`, `?url=`, `?updatedSince=`, rate limits |
 | 13 | **Connection test names the host and the reason; one settings form** (§11, #69) | On marketos.ro every failure read "Token invalid or revoked" — including an unreachable production host and a token that was never saved because nested forms broke the page |
+| 14 | **Pipeline choice** (§06a; spec 1.2.0, 2026-11-21, #81) | Contract 1.11.0 serves the Universal Pipeline's document on routes of its own |
+| 15 | ***Disable here* is a lasting decision, and bulk actions work** (§06 R-04, §11; spec 1.3.0, 2026-12-09, #82) | A disabled page was delivered again by the next full walk, and every bulk action on the Pages screen failed on a doubled security token |
+| 16 | **Pages that no longer exist on the site are reported** (§11b; spec 1.3.0, 2026-12-09, #83) | Aivis-OS goes on listing a page that was deleted on the website. Only the site knows; until now it said nothing and showed such rows as needing attention |
 
 ---
 
@@ -261,7 +265,7 @@ Created and upgraded with `dbDelta()` plus a schema-version option.
 | `url_id`, `chain_id`, `business_id` | varchar(191) | Aivis-OS identities; winning chain |
 | `language_code` | varchar(16) | Aivis-OS language |
 | `published_at` | datetime | When what the page serves last changed: a new hash, or the row coming back into service (§11a) |
-| `object_type`, `object_id` | varchar(16), varchar(191) | The WordPress object the URL resolved to at sync time — `post`, `term` or `archive` — as a **fact**, never as identity (§11 moved pages, edit-screen box). Null when unresolved |
+| `object_type`, `object_id` | varchar(16), varchar(191) | The WordPress object the URL last resolved to — `post`, `term` or `archive` — as a **fact**, never as identity (§11 moved pages, §11b gone pages, edit-screen box). Kept when a later sync resolves the address to nothing (G-11). Null when the address never resolved |
 | `verified_at`, `verified_hash` | datetime, char(64) | When a loopback fetch last found the stored bytes on the page, and which bytes (§11a) |
 | `json_ld` | longtext | Safely re-serialized document (ZT-05) |
 | `content_hash` | char(64) | SHA-256 of the exact stored serialization |
@@ -292,7 +296,7 @@ Created and upgraded with `dbDelta()` plus a schema-version option.
 | `aivis_os_pipeline` | `v1` \| `v2` — which pipeline's documents the site delivers (§06a). Default `v1` |
 | `aivis_os_business` | Selected `businessId`, `baseUrl`, allowed hosts, and `chains`: the chain → language assignment (§07a) |
 | `aivis_os_delivery` | Injection switch. A per-URL disable is not kept here: it is the row's own state (R-04) |
-| `aivis_os_sync_state` | Cursors, current sync id and its `mode` (`full` \| `incremental`) and `since`, last completion, last full walk (`last_full_at`), `last_run_started_at` (the next feed's `updatedSince`), `force_full`, lock |
+| `aivis_os_sync_state` | Cursors, current sync id and its `mode` (`full` \| `incremental`) and `since`, last completion, last full walk (`last_full_at`), `last_run_started_at` (the next feed's `updatedSince`), `force_full`, lock; and the results of the daily checks: `moved` (§11) and `gone` (§11b), each with its check time |
 | `aivis_os_diagnostics` | Capped recent errors (100 entries, ring buffer) |
 | `aivis_os_schema_version` | DB schema version |
 | `aivis_os_status_key` / `aivis_os_status_disabled` | The read-only key Aivis-OS presents to fetch the status document (§11a); the explicit "disabled" marker |
@@ -313,7 +317,7 @@ Aivis-OS instances (§03).
 |---|---|---|
 | `aivis_os_sync` | `aivis_os_interval` (default 15 min; options 5 min, hourly, manual) | Inventory and artifact sync |
 | `aivis_os_gc` | daily | Delete rows whose `retired_at` is older than 30 days |
-| `aivis_os_verify` | daily | Live verification of a sample (§11) |
+| `aivis_os_verify` | daily | Live verification of a sample, the conflict scan, the gone check and the moved check (§11, §11b) |
 | `aivis_os_sync` (single event, arg `continue`) | +60 s, while work remains | Continuation of an unfinished inventory walk or artifact backlog (R-03) |
 
 Custom schedules registered as `aivis_os_5min`, `aivis_os_15min`. Interval filterable via
@@ -723,14 +727,15 @@ document (`api.environment`).
 **Status.** An overview a human can read in ten seconds: sync state and last authoritative
 completion; clickable counts of active, stale, holding, suspended, retired and conflicting pages;
 a **Needs attention** list (suspended, holding, moved, conflicts, languages without a chain,
-unassigned chains — each a link to the filtered Pages view, or "Nothing needs you"); languages with
+unassigned chains — each a link to the filtered Pages view, or "Nothing needs you"; pages that no
+longer exist on the site are left out of it and have a box of their own, §11b); languages with
 their chains; chain state and assigned language per chain; real retraction latency (R-03); recent
 errors by stable code. **No page list on this screen.**
 
 **Pages.** WordPress's own list table (`WP_List_Table`): paginated (per-page in Screen Options,
 default 50, max 200), sortable, searchable by URL, filterable by state, language and chain, with
-views *All · Needs attention · Injected · Stale · Holding · Suspended · Retired · Moved · Other
-JSON-LD*. Opens on *Needs attention* when that view is non-empty. Row actions: refresh now, disable
+views *All · Needs attention · Injected · Stale · Holding · Suspended · Retired · Moved · No longer
+on this site · Other JSON-LD*. Opens on *Needs attention* when that view is non-empty. Row actions: refresh now, disable
 here / restore, open page. Bulk actions on at most 200 selected rows: refresh (schedules lookups),
 disable, restore — processed on the screen's load hook with a nonce. The smallest customer has
 hundreds of pages; nobody reads the list, they search it or act on the attention view.
@@ -748,14 +753,17 @@ blocked loopback is *could not verify*, never *not live*. The conflict scan appl
 with the URL Aivis-OS crawled. A page whose address changed is **reported** — Status box, Site Health
 (recommended), `delivery.moved` and per-page `currentUrl` in the status document — and nothing else
 happens: the row stays keyed to the URL Aivis-OS has, and Aivis-OS decides whether to re-crawl, redirect
-or retire (WP-I12). First-seen time is kept across checks.
+or retire (WP-I12). First-seen time is kept across checks. A page whose object was deleted or is no
+longer public has not moved: it is gone (§11b, G-08). A trashed page's address ends in `__trashed`,
+and before 1.2.0 that was reported as its new address.
 
 **Edit screens.** A read-only Aivis-OS box on post and term edit screens shows state, hash prefix,
 generated / published / last-seen times, a moved note, and a link to Status. Nothing to click.
 
 **WP-CLI:** `wp aivis connection test`, `wp aivis sync --all`, `wp aivis status [--format=json]`,
 `wp aivis verify [--url=…]`, `wp aivis languages [assign <chain> <lang>|auto]`,
-`wp aivis status-key [show|regenerate|disable]`.
+`wp aivis status-key [show|regenerate|disable]`, `wp aivis pages [--state=…]`,
+`wp aivis gone [--check]` (§11b), `wp aivis pipeline [v1|v2]` (§06a).
 
 ---
 
@@ -793,8 +801,8 @@ ten pages a day carry a fresh `verified_at`; `wp aivis verify --url=…` records
 
 | Route | Returns |
 |---|---|
-| `GET /wp-json/aivis-os/v1/status` | Connector, version, document `schema`, site host, `businessId`, sync (last complete, authoritative, interval, next, counts), delivery (injection switch, last verification), cache (adapter, last purge), languages (provider, site languages, chain assignment, mismatches), conflicts (fingerprint, acknowledged, scan, active plugins, items), and the URL of the per-page route |
-| `GET /wp-json/aivis-os/v1/status/urls?cursor=&limit=` | Per page: `url`, `urlId`, `chainId`, `languageCode`, `state` (`published` \| `stale` \| `holding` \| `suspended` \| `retired` \| `inactive`), `contentHash`, `generatedAt`, `publishedAt`, `lastSyncedAt`, `verifiedAt`, `verifiedHash`, `errorCode`. Paged by row id (`nextCursor`, `hasMore`), `limit` ≤ 500 |
+| `GET /wp-json/aivis-os/v1/status` | Connector, version, document `schema`, site host, `businessId`, sync (last complete, authoritative, interval, next, counts), delivery (injection switch, pipeline, last verification, moved pages, gone pages — §11b), cache (adapter, last purge), languages (provider, site languages, chain assignment, mismatches), conflicts (fingerprint, acknowledged, scan, active plugins, items), and the URL of the per-page route |
+| `GET /wp-json/aivis-os/v1/status/urls?cursor=&limit=` | Per page: `url`, `urlId`, `chainId`, `languageCode`, `state` (`published` \| `stale` \| `holding` \| `suspended` \| `retired` \| `inactive`), `contentHash`, `generatedAt`, `publishedAt`, `lastSyncedAt`, `verifiedAt`, `verifiedHash`, `errorCode`; the site's own facts about the page: `objectType`, `objectId`, `currentUrl` (when it moved, §11), `goneReason` and `goneSince` (when it is gone, §11b). Paged by row id (`nextCursor`, `hasMore`), `limit` ≤ 500 |
 
 `wp aivis status --format=json` prints the same document, built by the same code.
 
@@ -809,6 +817,94 @@ and their publishing state and never contains the token (AC-27).
 **Why pull.** Nothing about the site is emitted on a schedule the site does not control; a site
 that is switched off simply stops answering; Aivis-OS decides when and how often to look; and WP-I9
 becomes literal — the connector's outbound traffic is reads of the Aivis-OS API and nothing else.
+
+---
+
+## §11b · Pages that no longer exist on this site
+
+**Decision (2026-12-09, #83).** Aivis-OS lists the addresses it crawled. When a page is deleted or
+unpublished on the website, Aivis-OS goes on listing it and the connector keeps its row. Whether
+an address still leads to a published page is a fact only the site has (WP-I12). The connector
+establishes it, shows it and makes it readable for Aivis-OS. It does not act on it.
+
+The rules use no WordPress terms, so that every connector can follow them. The WordPress binding
+comes after the table.
+
+**Terms.** A *listed page* is a row of the bound business that Aivis-OS still lists: every row
+except one retired because Aivis-OS dropped the page (R-02), because its chain vanished or because
+its chain lost its language (§07a). A row an administrator disabled (R-04) is a listed page. The
+*recorded object* is the object the address last resolved to (§05). *Gone* means: the address no
+longer leads to a published page on this site. There are three reasons, and each names its evidence:
+
+| Reason | Meaning | Evidence |
+|---|---|---|
+| `deleted` | The recorded object no longer exists | The site's own data |
+| `unpublished` | The recorded object exists and is not public | The site's own data |
+| `not_found` | The site cannot attribute the address to an object, and it answers 404 or 410 for it | The site's own answer over loopback |
+
+| ID | Rule |
+|---|---|
+| **G-01** | **Reported, never acted on.** No row is retired, deleted, deactivated or left out of the sync because its page is gone. §06 decides what is stored and served, as before. Nothing is lost by that: a "not found" page never carries a block (§09) |
+| **G-02** | **Every listed page is checked**, whatever its state: served, holding, suspended, not injected, disabled here. A row retired because Aivis-OS no longer lists the page is not checked. Without a bound business nothing is checked and the list is empty. One check covers at most 2,000 rows, by row id |
+| **G-03** | **The site's data first; it costs no request.** A row whose recorded object exists and is public is *present*. Otherwise the address is resolved again: when it leads to a public object now, the page is present (the address was given to another page). Otherwise the page is gone, `deleted` or `unpublished` after what happened to the recorded object. A row without a recorded object whose address resolves to nothing cannot be settled this way (G-04) |
+| **G-04** | **The site's own answer for the rest.** At most 20 such addresses per check are asked over loopback, in rotation by row id so that each is reached in turn, and for at most 20 seconds in all. The request is a HEAD that follows at most two redirects. A 404 or 410 is asked again with GET, and only when both answers are 404 or 410 is the page gone, `not_found`. A 2xx answer means present. Anything else (no connection, a timeout, 3xx, 401, 403, 5xx) is not evidence. An address that was not asked, or whose answer is not evidence, keeps the verdict it had |
+| **G-05** | **Control request.** Answers count only in a check in which a page the site knows to be published answered 200 to the same kind of request: the first row G-03 found present, or the home page when there is none. A site with broken rewrite rules answers "not found" for every page, and that must not be reported as a site without pages. When the control fails nothing is asked and earlier `not_found` verdicts stay |
+| **G-06** | **When.** Once a day with the other daily checks, before the moved check; after *Sync now* in the admin, with five addresses instead of 20; and on demand from the command line. Never on a public request (WP-I2) |
+| **G-07** | **First seen, and forgotten at once.** An entry keeps the time the check first found the page gone. A page that is found again leaves the list in the same check. New entries are recorded once per check as `AIVIS_URL_GONE`, with their number and the first address; a page that stays gone is not recorded again |
+| **G-08** | **Gone is not moved.** A row whose recorded object is deleted or not public is never reported as moved (§11) |
+| **G-09** | **Shown where pages are shown.** *Pages* has the view *No longer on this site*, and in every view the row says the reason and since when. *Needs attention* leaves gone pages out, on Pages and on Status: no state of a page that does not exist needs anyone on this site. *Status* shows a box with the count while the list is not empty. There is no Site Health test, for the same reason |
+| **G-10** | **Readable for Aivis-OS** (§11a). In the status document: `delivery.gone`, at most 200 entries `{url, reason, since}`, longest gone first; `delivery.goneCount`, the number of all of them; `delivery.goneCheckedAt`. Per page: `goneReason` and `goneSince`, both null for a page that is there. These are additions; `schema` stays 1 |
+| **G-11** | **The recorded object is kept.** When a document is stored and the address resolves to no object, the row keeps the object it had. Before 1.2.0 it was overwritten with nothing, which lost the evidence for `deleted` and ended a moved report by itself |
+
+**What Aivis-OS does with the report** is its own decision: drop the address from the chain, crawl
+it again, or leave it. When Aivis-OS drops it, the next full walk retires the row (R-02) and the
+page leaves the list (G-02). Until Aivis-OS's reader of the status document knows the new fields
+it ignores them, because it keeps only the fields it knows. On the site a person can hide such a
+row with *Disable here* (R-04); the page stays in the report.
+
+**Why the connector does not act.** The site knows that a page is gone, not why. A page is
+unpublished for a day while it is rewritten, and a deleted page comes back from the trash. Retiring
+the row would be a decision about the page's future, and the next sync would undo it, because
+Aivis-OS still lists the page.
+
+**Limits, stated honestly.** A page is noticed within a day, not at once. A site whose loopback is
+blocked gets object evidence only: an address that never resolved to an object stays unsettled
+there. A page cache that still answers 200 for a deleted page delays `not_found` until the cache
+lets go. Beyond 2,000 listed pages the rows with the highest ids are not checked.
+
+**WordPress binding.**
+
+| Rule term | WordPress |
+|---|---|
+| Recorded object | `object_type` and `object_id` on the row (§05) |
+| Exists and is public | A post for which `is_post_publicly_viewable()` is true (trash, draft, pending, private and scheduled are not public); a term that exists; a post type that still has an archive |
+| Resolving the address again | `ObjectResolver::for_url()`: `url_to_postid()`, then post-type archives, then terms |
+| Loopback | `wp_safe_remote_head()` and `wp_safe_remote_get()` with the settings of the live verification (§11) and a timeout of 5 s |
+| Where the list lives | `aivis_os_sync_state`: `gone` (by `url_key`: `url`, `reason`, `since`, and `http` for `not_found`), `gone_checked_at`, `gone_checked`, `gone_http` (`ok`, `unavailable` or `not_needed`), `gone_probe_after` (the rotation) |
+| Code | `Sync\Verifier::check_presence()`, `ObjectResolver::presence()`, `Repository::rows_for_presence()` |
+| Command line | `wp aivis gone [--check] [--format=…]`, `wp aivis pages --state=gone`, a `gone_pages` line in `wp aivis status` |
+
+**Test cases.** `tests/php/GonePagesTest.php`:
+
+| ID | Case | Rule |
+|---|---|---|
+| TG-01 | The recorded page was deleted: gone, `deleted`; no row is written | G-01, G-03 |
+| TG-02 | The recorded page is in the trash or a draft: gone, `unpublished` | G-03 |
+| TG-03 | The recorded page was deleted and another published page has its address: present | G-03 |
+| TG-04 | No recorded object, the address resolves to a published page now: present, no request | G-03 |
+| TG-05 | No recorded object, the address resolves to nothing, HEAD and GET say 404, the control says 200: gone, `not_found` | G-04, G-05 |
+| TG-06 | HEAD says 404 and GET says 200: not gone | G-04 |
+| TG-07 | The control does not answer 200: nothing else is asked, and an earlier `not_found` verdict stays with its first-seen time | G-05 |
+| TG-08 | A 500 or no connection for an address: the verdict it had stays, whether that was "gone" or nothing | G-04 |
+| TG-09 | Three unsettled addresses and a budget of two: two are asked, and the next check starts with the third | G-04 |
+| TG-10 | The first-seen time survives a second check; a page that is back leaves the list | G-07 |
+| TG-11 | `AIVIS_URL_GONE` is recorded for a new entry and not again on the next check | G-07 |
+| TG-12 | The rows checked: the bound business only, without rows Aivis-OS dropped, with rows disabled here | G-02 |
+| TG-13 | No bound business: nothing is checked and the list is emptied | G-02 |
+| TG-14 | A trashed page whose address now ends in `__trashed` is not reported as moved | G-08 |
+| TG-15 | The Pages query: the gone view selects the listed keys; *Needs attention* excludes them; with an empty list neither clause appears | G-09 |
+| TG-16 | The status document: `delivery.gone` longest gone first and cut at 200, `goneCount`, `goneCheckedAt`; per page `goneReason` and `goneSince` | G-10 |
+| TG-17 | Storing a document for an address that resolves to nothing keeps the recorded object; one that resolves to another object records that one | G-11 |
 
 ---
 
@@ -915,6 +1011,11 @@ Demonstrated on staging against the designated Aivis-OS environment.
 | **AC-30** | **Contract 1.9.0 (2026-09-09).** A `410 withdrawn` deactivates the page at once and purges, and the page returns after a republish; `404 url_not_found` and `404 jsonld_not_generated` are told apart by code with the 1.0.0 messages as fallback; an unknown code is handled by its status alone |
 | **AC-31** | **A `426 client_too_old` stops syncing, keeps every page serving last-known-good, and is shown on Status, in Site Health and as an admin notice with the minimum version; a raised minimum announced in `/changelog` is warned about with its date; the comparison survives a plugin update** |
 | **AC-32** | **The connection test names the host it contacted and the reason it failed, saves the page before testing, and the settings screen is a single form; a business-bound token is shown as bound to its business, an account-wide one with the account warning** |
+| **AC-33** | **Pipeline choice (§06a).** Switching pipelines takes no block down; with v2 selected every published page is asked on every run and an unpublish acts before any document is fetched |
+| **AC-34** | **A page disabled here stays disabled until *Restore*: no sync in either pipeline, no refresh and no on-demand lookup delivers it again, and the clean-up keeps its row (R-04)** |
+| **AC-35** | **A bulk action on the Pages screen, submitted as a browser submits the form, is carried out and returns to the view it came from** |
+| **AC-36** | **A page deleted or unpublished on the site is listed as *No longer on this site* after one check, with its reason and first-seen time, on Pages, on Status and in the status document; no row is changed by it, it is not under *Needs attention*, and it is not reported as moved (§11b)** |
+| **AC-37** | **An address the site cannot attribute to an object is reported as gone only when the site itself answers 404 or 410 for it twice, in a check in which a known page answered 200; a site that answers "not found" for everything reports nothing (G-04, G-05)** |
 
 AC-17 is rewritten from rev 1, where it required immediate deactivation on any fetch-404 — which the
 API cannot support. AC-18 and AC-19 are new, and both guard failure modes that would otherwise be
@@ -934,6 +1035,9 @@ silent.
 - **Nightly, against the dev instance:** the same contract tests. Divergence fails loudly — this is
   the drift alarm whose absence let the previous specification go four weeks unverified against an
   API that had meanwhile shipped.
+- **Named test cases per feature:** `tests/php/PipelineTest.php` (TC-01 to TC-17, §06a),
+  `tests/php/DisableHereTest.php` (R-04 and the Pages form), `tests/php/GonePagesTest.php` (TG-01 to
+  TG-17, §11b).
 - **Every invariant in §02 and every criterion in §15 maps to a named test.** Mapping table in
   `tests/INVARIANTS.md`.
 
