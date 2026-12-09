@@ -126,8 +126,16 @@ function submit_button( string $t = '', string $type = 'primary', string $name =
 function selected( mixed $a, mixed $b, bool $echo = true ): string { $s = (string) $a === (string) $b ? ' selected' : ''; if ( $echo ) { echo $s; } return $s; }
 function wp_safe_redirect( string $u, int $code = 302 ): bool { WPStub::$flags['redirect'] = $u; return true; }
 function current_user_can( string $cap ): bool { return WPStub::$flags['can'] ?? true; }
-function check_admin_referer( string $action = '', string $name = '_wpnonce' ): bool { return true; }
-function wp_nonce_field( string $a = '', string $n = '_wpnonce', bool $r = true, bool $e = true ): string { $h = '<input type="hidden" name="' . $n . '" value="stub">'; if ( $e ) { echo $h; } return $h; }
+/**
+ * Lenient by default. With WPStub::$flags['strict_nonce'] it behaves like WordPress: the request must
+ * carry this action's nonce under this field name, or the request dies ("The link you followed has expired").
+ */
+function check_admin_referer( string $action = '', string $name = '_wpnonce' ): bool {
+	if ( empty( WPStub::$flags['strict_nonce'] ) ) { return true; }
+	if ( ( $_REQUEST[ $name ] ?? null ) !== 'nonce:' . $action ) { throw new RuntimeException( 'The link you followed has expired.' ); }
+	return true;
+}
+function wp_nonce_field( string $a = '', string $n = '_wpnonce', bool $r = true, bool $e = true ): string { $h = '<input type="hidden" name="' . $n . '" value="' . ( empty( WPStub::$flags['strict_nonce'] ) ? 'stub' : 'nonce:' . $a ) . '">'; if ( $e ) { echo $h; } return $h; }
 function esc_html_e( string $s, string $d = '' ): void { echo htmlspecialchars( $s, ENT_QUOTES ); }
 function esc_attr_e( string $s, string $d = '' ): void { echo htmlspecialchars( $s, ENT_QUOTES ); }
 function human_time_diff( int $from, int $to = 0 ): string { return '1 min'; }

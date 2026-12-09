@@ -291,7 +291,7 @@ Created and upgraded with `dbDelta()` plus a schema-version option.
 | `aivis_os_environment` | `production` \| `test` — which of the two Aivis-OS instances the site talks to (§03). Ignored when `AIVIS_API_BASE_URL` is defined |
 | `aivis_os_pipeline` | `v1` \| `v2` — which pipeline's documents the site delivers (§06a). Default `v1` |
 | `aivis_os_business` | Selected `businessId`, `baseUrl`, allowed hosts, and `chains`: the chain → language assignment (§07a) |
-| `aivis_os_delivery` | Injection switch, per-URL disables |
+| `aivis_os_delivery` | Injection switch. A per-URL disable is not kept here: it is the row's own state (R-04) |
 | `aivis_os_sync_state` | Cursors, current sync id and its `mode` (`full` \| `incremental`) and `since`, last completion, last full walk (`last_full_at`), `last_run_started_at` (the next feed's `updatedSince`), `force_full`, lock |
 | `aivis_os_diagnostics` | Capped recent errors (100 entries, ring buffer) |
 | `aivis_os_schema_version` | DB schema version |
@@ -387,7 +387,20 @@ ordinary operation — regeneration, a covering intent leaving the `deployment` 
 | **R-03** | **Latency honesty.** A page **unpublished** in Aivis-OS stops being served within `sync interval + cache purge` (the change feed carries it, R-02a; a refresh sees the 410, R-01b). A page **deleted** in Aivis-OS is only noticed by a full walk: within `full-walk period (6 h) + sync interval + cache purge` while its pipeline is idle; while its chain is rebuilding, one full walk later. A sync backlog adds to it: artifacts are fetched at most 20 per tick, but a tick with work left schedules a **continuation a minute later** rather than waiting a whole interval, and the Status screen shows the pending count. The R-01 fast path applies only to URLs the plugin re-fetches. All of this presumes a real system cron; WP-Cron only runs on traffic. 5-minute intervals are recommended for retraction-sensitive sites; "Refresh this URL now" forces an immediate check |
 
 Other retirement paths, unchanged: admin disconnect with explicit clear, business change, per-URL
-admin disable.
+admin disable (R-04).
+
+**R-04 — Disabled here.** *Disable here* on the Pages screen (row link or bulk action) retires the
+row with `AIVIS_ADMIN_DISABLED` and purges the page. The decision holds until *Restore*:
+
+- the sync does not fetch the row, in either pipeline, even when Aivis-OS lists a newer document;
+- *Refresh now*, a bulk refresh and an on-demand lookup do not ask Aivis-OS about it, and say so;
+- no other outcome overwrites the reason the row carries;
+- the clean-up that deletes rows Aivis-OS dropped after 30 days keeps it, because deleting the row
+  would forget the decision.
+
+A row retired because Aivis-OS no longer lists the page (R-02) is different: it comes back by
+itself when Aivis-OS lists the page again. Before 1.2.0 the two were not told apart, and the next
+full walk delivered a disabled page again.
 
 **Why this matters more here than at the edge.** The edge worker cannot retract a block that the
 origin shipped — removing origin markup is modification, fenced out by its I4/D6. WordPress owns its
@@ -745,6 +758,14 @@ generated / published / last-seen times, a moved note, and a link to Status. Not
 `wp aivis status-key [show|regenerate|disable]`.
 
 ---
+
+**The Pages form and its nonce.** The Pages screen is one GET form around a `WP_List_Table`. The
+list table prints a `_wpnonce` of its own (action `bulk-pages`) into that form, after the form's
+own. A browser sends both and PHP keeps the last. The form's nonce therefore travels under its own
+name, `aivis_bulk_nonce` (`Menu::BULK_NONCE_FIELD`); under the shared name every bulk action died
+with "The link you followed has expired" (before 1.2.0). After a bulk action the browser returns
+to the view it came from. The row links (*Refresh now*, *Disable here*, *Restore*) are signed
+links of their own and were not affected.
 
 **Pipeline (§06a).** Settings → Delivery carries the *JSON-LD pipeline* select (Standard pipeline (V1),
 Universal Pipeline (V2)), marked *Test pipeline* while V2 is chosen and *Not offered by this

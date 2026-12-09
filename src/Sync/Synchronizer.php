@@ -247,6 +247,14 @@ final class Synchronizer {
 		if ( ! $this->options->assigned_chain_ids() ) {
 			return [ 'ok' => false, 'error' => 'no chain assigned to a language' ];
 		}
+		try {
+			if ( Repository::admin_disabled( $this->repository->find_by_key( UrlKey::of( $absolute_url ) ) ) ) {
+				// "Restore" is how a disabled page comes back, not a refresh (§11).
+				return [ 'ok' => true, 'action' => 'disabled', 'code' => ErrorCode::ADMIN_DISABLED ];
+			}
+		} catch ( \Throwable ) {
+			return [ 'ok' => false, 'error' => 'not an http(s) URL' ];
+		}
 		$sync_id        = 'manual-' . wp_generate_uuid4();
 		$this->pipeline = $this->options->pipeline();
 		if ( 'v1' !== $this->pipeline && ! $this->pipeline_offered() ) {
@@ -542,7 +550,7 @@ final class Synchronizer {
 				// §06a: `ready`, `stale` and `generatedAt` describe the v1 document. For
 				// any other pipeline the row says only that the page exists and whether
 				// it is unpublished, so every published page is asked for its document.
-				if ( empty( $row['jsonLd']['suppressedAt'] ) ) {
+				if ( empty( $row['jsonLd']['suppressedAt'] ) && ! Repository::admin_disabled( $this->repository->find_by_key( (string) $key ) ) ) {
 					$targets[] = (string) $key;
 				}
 				continue;
@@ -551,6 +559,11 @@ final class Synchronizer {
 				continue;
 			}
 			$local = $this->repository->find_by_key( (string) $key );
+			if ( Repository::admin_disabled( $local ) ) {
+				// "Disable here" (§11): a row retired because Aivis-OS dropped the page comes
+				// back when Aivis-OS lists it again; one an administrator disabled does not.
+				continue;
+			}
 			if ( null === $local || ! empty( $local['retired_at'] ) ) {
 				$targets[] = (string) $key;
 				continue;
@@ -641,6 +654,11 @@ final class Synchronizer {
 			$this->api_reachable = $this->client->reachable();
 		}
 		$local = $this->repository->find_by_key( $key );
+		if ( Repository::admin_disabled( $local ) ) {
+			// Whatever Aivis-OS answered: nothing is stored for, and nothing is written
+			// over, a page an administrator disabled.
+			return [ 'ok' => true, 'action' => 'disabled', 'code' => ErrorCode::ADMIN_DISABLED ];
+		}
 		if ( 'not_modified' === $r->kind() ) {
 			// 304 to our own ETag (API-8): the stored document is the current one.
 			if ( $local ) {

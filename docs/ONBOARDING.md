@@ -144,6 +144,8 @@ in `wp-config.php`; leave that to pilot sites. The release lookup is cached for 
 | *Next sync: manual only* although an interval is set | Recurring cron never scheduled on activation (before 1.0.1) | Update, or re-save the interval once |
 | Admin screens rendered twice, "constant already defined" warnings | Two copies installed (`aivis-os` and `aivis-wordpress-connector-main`) | Delete the `-main` copy |
 | Only the **Status** screen rendered twice, no warnings | Plugin bug before 1.0.2 (two callbacks on one page hook) | Update |
+| *The link you followed has expired* after a bulk action on the Pages screen | Plugin bug before 1.2.0 (two security tokens under one field name) | Update. Until then use the *Disable here* link under the single page |
+| A page you disabled is delivered again | Plugin bug before 1.2.0: the next full sync fetched it again | Update, then disable it once more |
 | Nothing injected, Languages says *no chain* | Chain language in Aivis-OS differs from the site language, so nothing was assigned | Assign the chain under Languages & chains |
 | Many pages *no json* in Aivis-OS and missing on the site | Aivis-OS has not generated JSON-LD for them | Rerun the JSON-LD step in Aivis-OS; nothing to do in WordPress |
 | Page shows two JSON-LD blocks | The SEO plugin still emits its own | Step 6 |

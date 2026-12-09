@@ -6,6 +6,23 @@ All notable changes to this project are recorded here. The format follows
 is the single source of truth for the version — CI fails a release if this
 file, `readme.txt` and the git tag do not agree with it.
 
+## [Unreleased]
+
+### Fixed
+- Bulk actions on the Pages screen (*Refresh*, *Disable here*, *Restore*) ended in
+  WordPress's "The link you followed has expired". The list table prints a
+  `_wpnonce` of its own into the form and it replaced the plugin's; the form's
+  nonce now has its own field name. The links under a single page always worked.
+- A page disabled with *Disable here* was delivered again after the next full
+  sync whenever Aivis-OS had a document for it, and the 30-day clean-up would have
+  forgotten the disable. A disabled page now stays disabled until *Restore*: it is
+  not fetched, not refreshed and not cleaned up (specification R-04).
+
+### Changed
+- After a bulk action the Pages screen returns to the view it came from.
+- *Refresh now* on a disabled page says that nothing was asked, instead of
+  "Page re-checked".
+
 ## [1.1.0] - 2026-11-21
 
 ### Added

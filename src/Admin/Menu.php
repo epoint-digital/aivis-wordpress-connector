@@ -63,21 +63,53 @@ final class Menu {
 		return $h . '</nav>';
 	}
 
+	/**
+	 * The Pages form's own nonce. Its field is not called `_wpnonce`:
+	 * WP_List_Table prints a `_wpnonce` of its own (action `bulk-pages`) into
+	 * the same form, a browser sends both, and PHP keeps the last one. With
+	 * one shared name every bulk action died with "The link you followed has
+	 * expired".
+	 */
+	public const BULK_NONCE_ACTION = 'aivis_os_bulk';
+	public const BULK_NONCE_FIELD  = 'aivis_bulk_nonce';
+
+	/** The hidden field for the Pages form. No referer field: the list table prints one. */
+	public static function bulk_nonce_field(): string {
+		return wp_nonce_field( self::BULK_NONCE_ACTION, self::BULK_NONCE_FIELD, false, false );
+	}
+
 	/** Screen Options (per page) and bulk actions for the Pages screen. */
 	public function pages_load(): void {
 		add_screen_option( 'per_page', [ 'label' => __( 'Pages per screen', 'aivis-os' ), 'default' => PagesQuery::PER_PAGE_DEFAULT, 'option' => PagesPage::OPTION_PER_PAGE ] );
+		$to = $this->pages_bulk();
+		if ( null !== $to ) {
+			wp_safe_redirect( $to );
+			exit;
+		}
+	}
+
+	/**
+	 * Carry out the bulk action of a Pages form submission, if there is one.
+	 *
+	 * @return string|null Where to send the browser afterwards; null when the request is not a bulk action.
+	 */
+	public function pages_bulk(): ?string {
 		$bulk = sanitize_key( (string) ( $_GET['aivis_bulk'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified just below.
 		if ( '' === $bulk ) {
-			return;
+			return null;
 		}
 		if ( ! current_user_can( self::capability() ) ) {
 			wp_die( esc_html__( 'You do not have permission to do that.', 'aivis-os' ) );
 		}
-		check_admin_referer( 'aivis_os_bulk' );
-		$keys = PagesQuery::bulk_keys( (array) ( $_GET['url_key'] ?? [] ) );
-		$msg  = $this->bulk( $bulk, $keys );
-		wp_safe_redirect( add_query_arg( [ 'page' => self::SLUG_PAGES, 'aivis_msg' => $msg ], admin_url( 'admin.php' ) ) );
-		exit;
+		check_admin_referer( self::BULK_NONCE_ACTION, self::BULK_NONCE_FIELD );
+		$keys = PagesQuery::bulk_keys( (array) wp_unslash( $_GET['url_key'] ?? [] ) );
+		$args = [ 'page' => self::SLUG_PAGES, 'aivis_msg' => $this->bulk( $bulk, $keys ) ];
+		// Back to the view the admin was on ("Needs attention" is where bulk actions happen).
+		$state = sanitize_key( (string) ( $_GET['state'] ?? '' ) );
+		if ( in_array( $state, PagesQuery::STATES, true ) ) {
+			$args['state'] = $state;
+		}
+		return add_query_arg( $args, admin_url( 'admin.php' ) );
 	}
 
 	/**
@@ -96,7 +128,7 @@ final class Menu {
 				}
 				return 'bulk_refresh';
 			case 'disable':
-				$repo->retire_many( $keys, 'AIVIS_ADMIN_DISABLED' );
+				$repo->retire_many( $keys, ErrorCode::ADMIN_DISABLED );
 				$this->plugin->synchronizer()->purge( $repo->urls_for_keys( $keys ) );
 				return 'bulk_disabled';
 			case 'restore':
@@ -166,16 +198,16 @@ final class Menu {
 				break;
 			case 'refresh_url':
 				$url = esc_url_raw( (string) wp_unslash( $_REQUEST['url'] ?? '' ) );
-				if ( '' !== $url ) {
-					$this->plugin->synchronizer()->refresh_url( $url );
-				}
 				$msg = 'refreshed';
+				if ( '' !== $url && 'disabled' === ( $this->plugin->synchronizer()->refresh_url( $url )['action'] ?? '' ) ) {
+					$msg = 'refresh_disabled';
+				}
 				break;
 			case 'disable_url':
 			case 'restore_url':
 				$key = sanitize_text_field( (string) ( $_REQUEST['url_key'] ?? '' ) );
 				if ( 'disable_url' === $do ) {
-					$this->plugin->repository()->retire( $key, 'AIVIS_ADMIN_DISABLED' );
+					$this->plugin->repository()->retire( $key, ErrorCode::ADMIN_DISABLED );
 				} else {
 					$this->plugin->repository()->restore( $key );
 				}

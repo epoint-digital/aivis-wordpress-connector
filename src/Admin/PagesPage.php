@@ -51,7 +51,7 @@ final class PagesPage {
 			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
 				<input type="hidden" name="page" value="<?php echo esc_attr( Menu::SLUG_PAGES ); ?>">
 				<?php if ( '' !== $filters['state'] ) : ?><input type="hidden" name="state" value="<?php echo esc_attr( $filters['state'] ); ?>"><?php endif; ?>
-				<?php wp_nonce_field( 'aivis_os_bulk' ); ?>
+				<?php echo Menu::bulk_nonce_field(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- its own field name, see Menu::BULK_NONCE_FIELD. ?>
 				<?php $table->views(); ?>
 				<?php $table->search_box( __( 'Search pages', 'aivis-os' ), 'aivis-pages' ); ?>
 				<?php $table->display(); ?>

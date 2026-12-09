@@ -478,6 +478,10 @@ final class Commands {
 	public function refresh( array $args ): void {
 		$r = $this->plugin->synchronizer()->refresh_url( (string) $args[0] );
 		\WP_CLI::log( (string) wp_json_encode( $r ) );
+		if ( 'disabled' === ( $r['action'] ?? '' ) ) {
+			\WP_CLI::warning( 'This page is disabled on this site, so nothing was asked or changed. Restore it on the Pages screen first.' );
+			return;
+		}
 		( $r['ok'] ?? false ) ? \WP_CLI::success( 'Refreshed.' ) : \WP_CLI::error( 'Refresh failed.' );
 	}
 }

@@ -469,12 +469,28 @@ final class Repository {
 	}
 
 	/** GC: rows retired longer ago than $days. @return int deleted */
+	/**
+	 * Rows Aivis-OS dropped go after the rollback window. A row an administrator
+	 * disabled stays: deleting it would forget the decision, and the page would
+	 * be delivered again with the next sync.
+	 */
 	public function delete_retired_before( int $days ): int {
 		global $wpdb;
 		$cutoff = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
 		return (int) $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->prepare( "DELETE FROM {$this->table()} WHERE retired_at IS NOT NULL AND retired_at < %s", $cutoff ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->prepare( "DELETE FROM {$this->table()} WHERE retired_at IS NOT NULL AND retired_at < %s AND ( last_error_code IS NULL OR last_error_code <> 'AIVIS_ADMIN_DISABLED' )", $cutoff ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		);
+	}
+
+	/**
+	 * Did an administrator choose "Disable here" for this row? Such a row is
+	 * left alone by everything except "Restore": the sync does not fetch it, a
+	 * refresh does not ask for it, the clean-up does not delete it.
+	 *
+	 * @param array<string,mixed>|null $row
+	 */
+	public static function admin_disabled( ?array $row ): bool {
+		return null !== $row && ! empty( $row['retired_at'] ) && ErrorCode::ADMIN_DISABLED === ( $row['last_error_code'] ?? null );
 	}
 
 	public function delete_all(): void {

@@ -78,11 +78,12 @@ final class Notices {
 				'nothing_selected' => __( 'Nothing selected.', 'aivis-os' ),
 				'environment_switched' => __( 'Environment switched. The business is unbound and everything synced from the other instance stopped being served — test the connection and bind again.', 'aivis-os' ),
 				'refreshed'        => __( 'Page re-checked against Aivis-OS.', 'aivis-os' ),
+				'refresh_disabled' => __( 'This page is disabled on this site, so nothing was asked or changed. Use Restore to deliver it again.', 'aivis-os' ),
 				'updated'          => __( 'Page updated.', 'aivis-os' ),
 				default          => '',
 			};
 			if ( '' !== $text ) {
-				$kind = in_array( $m, [ 'auth_failed', 'account_disabled', 'client_too_old', 'unreachable', 'api_error', 'token_format', 'no_token' ], true ) ? 'error' : ( 'throttled' === $m ? 'warning' : 'success' );
+				$kind = in_array( $m, [ 'auth_failed', 'account_disabled', 'client_too_old', 'unreachable', 'api_error', 'token_format', 'no_token' ], true ) ? 'error' : ( in_array( $m, [ 'throttled', 'refresh_disabled' ], true ) ? 'warning' : 'success' );
 				echo '<div class="notice notice-' . esc_attr( $kind ) . ' is-dismissible"><p>' . esc_html( $text ) . '</p></div>';
 			}
 		}
